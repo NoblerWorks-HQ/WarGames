@@ -1,6 +1,7 @@
 name: Pages
 
-# Publishes the static landing page in site/ to GitHub Pages.
+# Publishes the static landing page in site/ to GitHub Pages, with the static replay
+# (npm run build:demo) built into site/play/ first.
 #
 # The validate job runs on every pull request and blocks the deploy: it fails on
 # a broken local link or image, a malformed JSON-LD block, a sitemap that does
@@ -18,12 +19,30 @@ on:
       - '.github/indexnow-key.txt'
       - '.github/scripts/check-site.py'
       - '.github/workflows/pages.yml'
+      - 'demo-games/**'
+      - 'scripts/build-demo.ts'
+      - 'src/**'
+      - 'server/**'
+      - 'index.html'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
   pull_request:
     paths:
       - 'site/**'
       - '.github/indexnow-key.txt'
       - '.github/scripts/check-site.py'
       - '.github/workflows/pages.yml'
+      - 'demo-games/**'
+      - 'scripts/build-demo.ts'
+      - 'src/**'
+      - 'server/**'
+      - 'index.html'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
   workflow_dispatch:
 
 permissions:
@@ -40,6 +59,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Build the static replay
+        run: npm ci && npm run build:demo
       - name: Check site
         run: python3 .github/scripts/check-site.py
 
@@ -56,6 +81,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Build the static replay
+        run: npm ci && npm run build:demo
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

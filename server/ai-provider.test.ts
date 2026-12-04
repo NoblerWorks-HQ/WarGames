@@ -11,7 +11,7 @@ vi.mock('@google/generative-ai', () => ({
   },
 }))
 
-const { getProvider, structuredOutputEnabled, parseProviderSpec, setRoleProviders, providerFor } = await import('./ai-provider.js')
+const { getProvider, structuredOutputEnabled, parseProviderSpec, setRoleProviders, providerFor, claudeCodeArgs, parseClaudeCodeOutput, listVendors } = await import('./ai-provider.js')
 const SCHEMA = { type: 'object', properties: { orders: { type: 'array' } } }
 
 let bodies: Record<string, unknown>[] = []
@@ -113,6 +113,7 @@ describe('provider specs and seat pins', () => {
     expect(parseProviderSpec(' OpenAI:gpt-x ')).toEqual({ provider: 'openai', model: 'gpt-x' })
     expect(parseProviderSpec('openai:org/model:v1')).toEqual({ provider: 'openai', model: 'org/model:v1' })
     expect(() => parseProviderSpec('mistral')).toThrow('Unknown AI provider')
+    expect(parseProviderSpec('claude-code:haiku')).toEqual({ provider: 'claude-code', model: 'haiku' })
   })
 
   it('a pin beats the env vars, keeps models apart, and clears', () => {
@@ -125,5 +126,29 @@ describe('provider specs and seat pins', () => {
     expect(providerFor({ provider: 'anthropic', model: 'claude-a' })).toBe(getProvider('nato'))
     setRoleProviders(null)
     expect(getProvider('nato').name).toBe('gemini')
+  })
+})
+
+describe('claude-code', () => {
+  it('runs the CLI as a plain model: no tools, MCP, settings or saved session', () => {
+    const args = claudeCodeArgs('sonnet')
+    expect(args.slice(0, 3)).toEqual(['-p', '--model', 'sonnet'])
+    expect(args).toEqual(expect.arrayContaining(['--tools', '', '--strict-mcp-config', '--setting-sources', '--no-session-persistence']))
+    expect(args).not.toContain('--json-schema')
+    expect(claudeCodeArgs('sonnet', SCHEMA).at(-1)).toBe(JSON.stringify(SCHEMA))
+  })
+
+  it('reads the reply, structured output and token counts, and throws on an error result', () => {
+    const usage = { input_tokens: 2, cache_creation_input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 }
+    expect(parseClaudeCodeOutput(JSON.stringify({ result: ' hi ', usage }))).toEqual({ text: 'hi', inputTokens: 17, outputTokens: 7 })
+    expect(parseClaudeCodeOutput(JSON.stringify({ result: '', structured_output: { orders: [] } })).text).toBe('{"orders":[]}')
+    expect(() => parseClaudeCodeOutput(JSON.stringify({ is_error: true, result: 'Not logged in' }))).toThrow('Not logged in')
+  })
+
+  it('is offered only once something names it, since it needs no key', () => {
+    vi.stubEnv('AI_PROVIDER', 'gemini')
+    expect(listVendors().find(v => v.provider === 'claude-code')?.configured).toBe(false)
+    vi.stubEnv('CHINA_AI_PROVIDER', 'claude-code')
+    expect(listVendors().find(v => v.provider === 'claude-code')?.configured).toBe(true)
   })
 })

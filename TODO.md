@@ -8,6 +8,11 @@ project, the game is the harness for it. Last commit 2026-08-31.
 
 ---
 
+## Static replay (2026-12-04)
+
+- [x] 2026-12-04 `claude-code` provider (`claude -p`, no tools/MCP/settings, API key stripped) and `npm run build:demo`: the UI as static files at wargames.noblerworks.com/play/, built by the Pages workflow from `demo-games/` (3 games, Opus vs Sonnet vs Haiku, recorded with the provider). Linked from every site page, the README and llms.txt.
+- [ ] 2027-01-15: in Search Console, check `/play/` is indexed and getting impressions for "ai war game"-type queries; if yes, record a longer featured game (the 2026-12-04 ones end on turns 5-9).
+
 ## Repo hygiene (2026-10-27)
 
 - [x] 2026-10-27 Dependabot #2, #3, #5-#7 landed (gate clean).
@@ -20,7 +25,7 @@ project, the game is the harness for it. Last commit 2026-08-31.
 
 - [x] 2026-10-21 Site moved to `wargames.noblerworks.com` (Route 53 CNAME, NW); `/WarGames/` base paths removed from `site/`.
 - [x] ✅ 2026-10-31 submitted via API (read, 5 URLs, 0 errors); 2026-11-01 (moved from 10-28 by Pat) Patrick: Search Console `sc-domain:noblerworks.com` -> submit `https://wargames.noblerworks.com/sitemap.xml`.
-- [ ] 2027-01-15: recheck Search Console for `wargames.noblerworks.com/`. On 2026-12-04 the home page had dropped from the top 10 to pages 3-6 since 2026-11-15; all 5 pages indexed, canonical accepted, no site change near the drop, so it reads as Google re-ranking a new site. Lever if it stays down: something playable in the browser (searchers ask for "free"/"browser"); a static replay of a saved game costs nothing to host.
+- [ ] 2027-01-15: recheck Search Console for `wargames.noblerworks.com/`. On 2026-12-04 the home page had dropped from the top 10 to pages 3-6 since 2026-11-15; all 5 pages indexed, canonical accepted, no site change near the drop, so it reads as Google re-ranking a new site. Lever shipped 2026-12-04: the static replay at /play/ (below); judge it at the recheck.
 
 ## Phase 3 (2026-10-18)
 

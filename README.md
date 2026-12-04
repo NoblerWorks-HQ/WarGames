@@ -25,7 +25,7 @@ AI-powered geopolitical strategy simulation. Three great powers - NATO, Russia, 
 
 [![Visit the website](https://img.shields.io/badge/Visit_the_website-wargames.noblerworks.com-c0392b?style=for-the-badge&logo=googlechrome&logoColor=white)](https://wargames.noblerworks.com/)
 
-**[→ wargames.noblerworks.com](https://wargames.noblerworks.com/)**
+**[→ wargames.noblerworks.com](https://wargames.noblerworks.com/)** · **[▶ Watch a recorded game in your browser](https://wargames.noblerworks.com/play/)**
 
 </div>
 
@@ -116,6 +116,15 @@ War Games supports three AI providers. Pick whichever you prefer - you only need
    ANTHROPIC_API_KEY=your-key-here
    ```
 
+### Claude Code (no API key)
+
+If you have [Claude Code](https://claude.com/claude-code) installed and signed in, the `claude-code` provider runs each turn through `claude -p` on your Claude subscription instead of a paid API key:
+```
+AI_PROVIDER=claude-code
+CLAUDE_CODE_MODEL=sonnet        # or opus, haiku, or a full model id
+```
+Each call runs with no tools, no MCP servers, no settings files and no saved session, and `ANTHROPIC_API_KEY` is removed from its environment so it never falls back to API billing. Pin different models per seat with `claude-code:opus` style specs (seats menu or `--lineup`). Turns take a few seconds per faction. Usage counts against your plan's limits, and the cost column shows n/a.
+
 ### Mix and Match - Different AI per Faction
 
 Want Claude commanding NATO while Gemini runs Russia and ChatGPT leads China? Set per-faction overrides:
@@ -139,7 +148,7 @@ Or pick them in the browser: the box under each faction panel overrides these fo
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `AI_PROVIDER` | `gemini` | Global default: `gemini`, `openai`, or `anthropic` |
+| `AI_PROVIDER` | `gemini` | Global default: `gemini`, `openai`, `anthropic`, or `claude-code` |
 | `NATO_AI_PROVIDER` | _(uses global)_ | Override provider for NATO faction |
 | `RUSSIA_AI_PROVIDER` | _(uses global)_ | Override provider for Russia faction |
 | `CHINA_AI_PROVIDER` | _(uses global)_ | Override provider for China faction |
@@ -149,6 +158,8 @@ Or pick them in the browser: the box under each faction panel overrides these fo
 | `OPENAI_REASONING_EFFORT` | `none` | Reasoning effort for GPT-5+ / o-series models (use `minimal` for older GPT-5 models that lack `none`) |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint (for local models, Azure, etc.) |
 | `ANTHROPIC_MODEL` | `claude-sonnet-5` | Anthropic model override |
+| `CLAUDE_CODE_MODEL` | `sonnet` | Model for the `claude-code` provider |
+| `CLAUDE_CODE_BIN` | `claude` | Path to the Claude Code CLI |
 | `SKIP_MODEL_CHECK` | _(unset)_ | Set to `1` to skip the startup model check |
 | `SCENARIO` | `default` | Starting position. `default` is the lopsided real-world map; `mirror` gives all three factions identical land (plains, same yields), forces, stock, tech and warheads, with no continent bonuses, so identical play ends in a draw. Also pickable in the UI between games. Files live in `game/scenarios/` |
 | `STRUCTURED_OUTPUT` | _(off)_ | `1` uses each vendor's native structured output for faction orders: OpenAI JSON mode, Gemini `application/json`, and for Anthropic a forced `submit_orders` tool call. It changes what the models are doing, so it's recorded in the game and the summary. A server that rejects it (an OpenAI-compatible one without JSON mode) forfeits turns rather than silently falling back |
@@ -220,6 +231,10 @@ docker run -p 3001:3001 wargames-demo
 Any Node host also works: `npm ci && npm run build`, then run `READ_ONLY=1 HOST=0.0.0.0 GAMES_DIR=demo-games npx tsx server/index.ts`. Set `PORT` if the host assigns one. In read-only mode the server also accepts requests from its own origin, which a public host needs. Normal mode keeps the strict localhost-only origin check, because there a request can spend your API keys.
 
 The shared recap pages need no server at all, so you can put them straight on GitHub Pages.
+
+### Static replay (no server)
+
+`npm run build:demo` builds the whole UI as static files in `site/play/`, published at <https://wargames.noblerworks.com/play/>. It starts the read-only server on `demo-games/` for a moment, saves every response the UI asks for as a JSON file, and builds the UI with `VITE_STATIC_DEMO=1`, which answers `/api` calls from those files ([src/static-demo.ts](src/static-demo.ts)). The page opens the game in `demo-games/featured.txt` and plays its replay. The Pages workflow runs it on every deploy; `site/play/` is not committed.
 
 ## Architecture
 

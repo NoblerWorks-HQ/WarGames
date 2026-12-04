@@ -33,14 +33,14 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="../">War Games</a>
-  <nav><a href="../#faq">FAQ</a><a href="../how-it-works/">How it works</a><a href="../nuclear-exchange/">Nuclear rules</a><a href="https://github.com/NoblerWorks-HQ/WarGames">GitHub</a></nav>
+  <nav><a href="../play/">Watch a replay</a><a href="../#faq">FAQ</a><a href="../how-it-works/">How it works</a><a href="../nuclear-exchange/">Nuclear rules</a><a href="https://github.com/NoblerWorks-HQ/WarGames">GitHub</a></nav>
 </div></header>
 <main id="main"><div class="wrap prose">
 <div class="crumbs"><a href="../">War Games</a> / Claude vs Gemini vs ChatGPT in War Games</div>
 <h1>Claude vs Gemini vs ChatGPT in War Games</h1>
 <p>War Games doubles as a head-to-head benchmark. Each faction and the narrator can use a different provider, so you can watch different models make strategic decisions under the same rules.</p>
 <h2>Supported providers</h2>
-<ul><li><strong>Google Gemini</strong>, the default and the cheapest.</li><li><strong>OpenAI / ChatGPT</strong>, including any OpenAI-compatible endpoint through <code>OPENAI_BASE_URL</code>, so local models via Ollama, LM Studio or vLLM work too.</li><li><strong>Anthropic Claude.</strong></li></ul>
+<ul><li><strong>Google Gemini</strong>, the default and the cheapest.</li><li><strong>OpenAI / ChatGPT</strong>, including any OpenAI-compatible endpoint through <code>OPENAI_BASE_URL</code>, so local models via Ollama, LM Studio or vLLM work too.</li><li><strong>Anthropic Claude.</strong></li><li><strong>Claude Code</strong> (<code>claude-code</code>): runs the <code>claude</code> CLI you already have signed in, so Claude plays on your Claude subscription with no API key. <a href="../play/">Watch a game it recorded</a>.</li></ul>
 <h2>Mix and match</h2>
 <pre>AI_PROVIDER=gemini                # default for any faction without an override
 NATO_AI_PROVIDER=anthropic        # NATO uses Claude

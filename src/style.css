@@ -1180,3 +1180,16 @@ body.read-only .seat-input { display: none !important; }
   .stat-label { letter-spacing: 1px; }
 }
 @media (max-width: 1500px) { #scenario-select { max-width: none; } }
+
+/* Static demo build (wargames.noblerworks.com/play/): a one-line note above the header */
+.demo-banner { display: none; }
+body.static-demo #app { grid-template-rows: auto 44px 1fr; }
+body.static-demo .demo-banner {
+  grid-column: 1 / -1;
+  display: block; padding: 6px 12px; font-size: 12px; text-align: center;
+  background: rgba(76, 175, 80, 0.12); border-bottom: 1px solid rgba(76, 175, 80, 0.35); color: var(--text-muted, #aaa);
+}
+body.static-demo .demo-banner a { color: #4caf50; }
+body.static-demo #replay-exit { display: none !important; }
+body.static-demo .demo-title { display: inline; font-size: 12px; font-weight: 700; margin: 0 8px 0 0; color: #4caf50; }
+body.static-demo #capture-toasts { top: 84px; }

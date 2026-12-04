@@ -1,5 +1,5 @@
 /**
- * AI Provider abstraction - supports Gemini, OpenAI, and Anthropic
+ * AI Provider abstraction - supports Gemini, OpenAI, Anthropic, and the Claude Code CLI
  *
  * Global default:
  *   AI_PROVIDER=gemini (or openai, anthropic)
@@ -12,8 +12,10 @@
  *
  * Each provider needs its corresponding API key set:
  *   GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY
+ * except claude-code, which runs the local Claude Code CLI on its signed-in subscription.
  */
 
+import { spawn } from 'node:child_process'
 import type { GoogleGenerativeAI } from '@google/generative-ai'
 import { httpError, withRetry } from './retry.js'
 
@@ -307,6 +309,94 @@ function createAnthropicProvider(modelOverride?: string): AIProvider {
   })
 }
 
+// --- Claude Code (local CLI) ---
+
+/** Seconds a single Claude Code call may take before the turn gives up on it. */
+const CLAUDE_CODE_TIMEOUT_MS = 180_000
+
+/**
+ * Arguments for one headless, tool-less `claude -p` call. No tools, no MCP servers, no
+ * settings files (so no hooks) and no saved session: the CLI is used as a plain model.
+ */
+export function claudeCodeArgs(model: string, schema?: Record<string, unknown>): string[] {
+  const args = ['-p', '--model', model, '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence']
+  if (schema) args.push('--json-schema', JSON.stringify(schema))
+  return args
+}
+
+/** The reply text (or structured output, as JSON text) from `claude -p --output-format json`. */
+export function parseClaudeCodeOutput(stdout: string): GenerateResult {
+  const data = JSON.parse(stdout) as {
+    is_error?: boolean
+    result?: string
+    structured_output?: unknown
+    usage?: { input_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; output_tokens?: number }
+  }
+  if (data.is_error) throw new Error(`Claude Code: ${String(data.result ?? 'error').slice(0, 300)}`)
+  const u = data.usage
+  const input = u ? (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) : undefined
+  return {
+    text: data.structured_output !== undefined ? JSON.stringify(data.structured_output) : (data.result ?? '').trim(),
+    inputTokens: input,
+    outputTokens: u?.output_tokens,
+  }
+}
+
+/** Run the CLI with the prompt on stdin; resolves with stdout, rejects on a non-zero exit or timeout. */
+function runClaudeCode(bin: string, args: string[], prompt: string, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    // Without ANTHROPIC_API_KEY the CLI uses the signed-in Claude subscription - the point of this provider.
+    const env = { ...process.env }
+    delete env.ANTHROPIC_API_KEY
+    const child = spawn(bin, args, { env, stdio: ['pipe', 'pipe', 'pipe'] })
+    let out = ''
+    let err = ''
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM')
+      reject(new Error(`claude-code timed out after ${timeoutMs}ms`))
+    }, timeoutMs)
+    child.stdout.on('data', d => (out += d))
+    child.stderr.on('data', d => (err += d))
+    child.on('error', e => {
+      clearTimeout(timer)
+      reject(e)
+    })
+    child.on('close', code => {
+      clearTimeout(timer)
+      if (code === 0) resolve(out)
+      else reject(new Error(`claude exited ${code}: ${(err || out).replace(/\s+/g, ' ').slice(0, 300)}`))
+    })
+    child.stdin.end(prompt)
+  })
+}
+
+/**
+ * Claude via the local Claude Code CLI (`claude -p`), on the user's own Claude subscription:
+ * no API key, no per-token bill. Needs Claude Code installed and signed in.
+ */
+function createClaudeCodeProvider(modelOverride?: string): AIProvider {
+  const bin = process.env.CLAUDE_CODE_BIN || 'claude'
+  const model = modelOverride || process.env.CLAUDE_CODE_MODEL || 'sonnet'
+  return withGenerate({
+    name: 'claude-code',
+    model,
+    modelEnvVar: 'CLAUDE_CODE_MODEL',
+    keyEnvVar: 'CLAUDE_CODE_BIN',
+    async generateWithUsage(prompt, opts) {
+      const schema = structuredOutputEnabled() ? opts?.schema : undefined
+      return parseClaudeCodeOutput(await runClaudeCode(bin, claudeCodeArgs(model, schema), prompt, CLAUDE_CODE_TIMEOUT_MS))
+    },
+    async checkModel() {
+      try {
+        await runClaudeCode(bin, ['--version'], '', MODEL_CHECK_TIMEOUT_MS)
+        return { status: 'unverified', detail: 'Claude Code found; the model is checked on the first turn' }
+      } catch (err) {
+        return { status: 'bad-key', detail: `Claude Code CLI "${bin}" did not run: ${err instanceof Error ? err.message : String(err)}` }
+      }
+    },
+  })
+}
+
 // --- Factory ---
 
 const _providers = new Map<string, AIProvider>()
@@ -321,9 +411,11 @@ function createProvider(providerName: string, model?: string): AIProvider {
     case 'anthropic':
     case 'claude':
       return createAnthropicProvider(model)
+    case 'claude-code':
+      return createClaudeCodeProvider(model)
     default:
       throw new Error(
-        `Unknown AI provider: "${providerName}". Use: gemini, openai, or anthropic`
+        `Unknown AI provider: "${providerName}". Use: gemini, openai, anthropic, or claude-code`
       )
   }
 }
@@ -334,12 +426,12 @@ export interface ProviderSpec {
   model?: string
 }
 
-const PROVIDER_ALIASES: Record<string, string> = { gemini: 'gemini', openai: 'openai', chatgpt: 'openai', anthropic: 'anthropic', claude: 'anthropic' }
+const PROVIDER_ALIASES: Record<string, string> = { gemini: 'gemini', openai: 'openai', chatgpt: 'openai', anthropic: 'anthropic', claude: 'anthropic', 'claude-code': 'claude-code', claudecode: 'claude-code' }
 
 export function parseProviderSpec(text: string): ProviderSpec {
   const [rawName, ...rest] = text.trim().split(':')
   const provider = PROVIDER_ALIASES[rawName.toLowerCase()]
-  if (!provider) throw new Error(`Unknown AI provider: "${rawName}". Use: gemini, openai, or anthropic`)
+  if (!provider) throw new Error(`Unknown AI provider: "${rawName}". Use: gemini, openai, anthropic, or claude-code`)
   const model = rest.join(':').trim()
   return model ? { provider, model } : { provider }
 }
@@ -349,6 +441,8 @@ const VENDORS = [
   { provider: 'gemini', keyEnvVar: 'GEMINI_API_KEY', modelEnvVar: 'GEMINI_MODEL', defaultModel: 'gemini-3.5-flash-lite' },
   { provider: 'openai', keyEnvVar: 'OPENAI_API_KEY', modelEnvVar: 'OPENAI_MODEL', defaultModel: 'gpt-5.6-luna' },
   { provider: 'anthropic', keyEnvVar: 'ANTHROPIC_API_KEY', modelEnvVar: 'ANTHROPIC_MODEL', defaultModel: 'claude-sonnet-5' },
+  // No API key: it plays on the signed-in Claude Code CLI. Offered once CLAUDE_CODE_BIN or AI_PROVIDER names it.
+  { provider: 'claude-code', keyEnvVar: 'CLAUDE_CODE_BIN', modelEnvVar: 'CLAUDE_CODE_MODEL', defaultModel: 'sonnet' },
 ]
 
 export interface VendorInfo {
@@ -360,7 +454,12 @@ export interface VendorInfo {
 }
 
 export function listVendors(): VendorInfo[] {
-  return VENDORS.map(v => ({ provider: v.provider, configured: !!process.env[v.keyEnvVar], model: process.env[v.modelEnvVar] || v.defaultModel }))
+  const named = (p: string) => [process.env.AI_PROVIDER, ...ROLES.map(r => process.env[`${r.toUpperCase()}_AI_PROVIDER`])].some(v => v && PROVIDER_ALIASES[v.toLowerCase()] === p)
+  return VENDORS.map(v => ({
+    provider: v.provider,
+    configured: v.provider === 'claude-code' ? !!process.env.CLAUDE_CODE_BIN || named('claude-code') : !!process.env[v.keyEnvVar],
+    model: process.env[v.modelEnvVar] || v.defaultModel,
+  }))
 }
 
 /** The provider and model a role would use right now, without building it. */

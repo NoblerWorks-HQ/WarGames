@@ -1,5 +1,6 @@
 import { FlatMap } from './flatmap.js'
 import { WarRoom } from './warroom.js'
+import { STATIC_DEMO, installStaticApi, recapHref } from './static-demo.js'
 import type { GameState, ChatMessage, GameEvent, GameControl, UsageSnapshot, SaveSummary, Scorecard, TurnResult, SavedFile } from './types.js'
 import 'leaflet/dist/leaflet.css'
 import './style.css'
@@ -125,6 +126,11 @@ class WarGamesApp {
       const saves: SaveSummary[] = await (await fetch('/api/games')).json()
       const pick = saves.find(g => g.status === 'finished') ?? saves[0]
       if (pick) await this.loadLocal(pick.id)
+      // The published demo opens straight into the replay, playing, so a visitor sees the game unfold.
+      if (STATIC_DEMO && pick) {
+        await this.startReplay()
+        this.replayToggle(true)
+      }
     } catch (err) {
       console.error('Failed to read server config:', err)
     }
@@ -648,7 +654,7 @@ class WarGamesApp {
       </div>
       <div class="summary-actions">
         <button class="btn summary-btn-details" id="btn-replay">REPLAY</button>
-        <a class="btn summary-btn-details" id="btn-recap" href="${this.local ? `/api/recap?id=${encodeURIComponent(this.local.id)}&download` : '/api/recap?download'}" download title="A single HTML page with the result, scorecard, control chart and bulletins">SHARE RECAP</a>
+        <a class="btn summary-btn-details" id="btn-recap" href="${recapHref(this.local?.id ?? null)}" download title="A single HTML page with the result, scorecard, control chart and bulletins">SHARE RECAP</a>
         <button class="btn summary-btn-details" id="btn-full-details">FULL DETAILS</button>
         <button class="btn summary-btn-close" id="btn-close-summary">CLOSE</button>
       </div>
@@ -780,7 +786,7 @@ class WarGamesApp {
     this.render()
     ;(document.getElementById('replay-slider') as HTMLInputElement).value = String(t.turn)
     document.getElementById('replay-turn')!.textContent = `T${t.turn} / ${r.turns.at(-1)!.turn}`
-    document.getElementById('replay-caption')!.textContent = t.narrative || t.events.filter(e => e.type !== 'invalid').map(e => e.description).join('. ')
+    document.getElementById('replay-caption')!.textContent = (t.narrative ?? '').replace(/\*\*|__/g, '') || t.events.filter(e => e.type !== 'invalid').map(e => e.description).join('. ')
   }
 
   private replayGo(delta: number) {
@@ -870,5 +876,9 @@ function renderMarkdown(str: string): string {
 
 // Boot
 document.addEventListener('DOMContentLoaded', () => {
+  if (STATIC_DEMO) {
+    installStaticApi()
+    document.body.classList.add('static-demo')
+  }
   new WarGamesApp()
 })

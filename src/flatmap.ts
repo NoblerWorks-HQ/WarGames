@@ -188,7 +188,7 @@ export class FlatMap {
 
   private async loadGeoJSON() {
     try {
-      const res = await fetch('/countryborders.json')
+      const res = await fetch(`${import.meta.env.BASE_URL}countryborders.json`)
       const geojson = (await res.json()) as CountryGeoJSON
       this.fixAntimeridian(geojson)
       this.splitUS(geojson)

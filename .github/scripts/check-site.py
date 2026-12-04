@@ -77,7 +77,8 @@ class Page(HTMLParser):
             self.title += data
 
 
-pages = sorted(SITE.rglob("*.html"))
+# play/api/ holds the replay's captured data, recap pages included: data files, not site pages.
+pages = sorted(p for p in SITE.rglob("*.html") if p.relative_to(SITE).parts[:2] != ("play", "api"))
 parsed: dict[Path, Page] = {}
 for page in pages:
     rel = page.relative_to(SITE)
