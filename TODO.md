@@ -20,6 +20,7 @@ project, the game is the harness for it. Last commit 2026-08-31.
 
 - [x] 2026-10-21 Site moved to `wargames.noblerworks.com` (Route 53 CNAME, NW); `/WarGames/` base paths removed from `site/`.
 - [x] ✅ 2026-10-31 submitted via API (read, 5 URLs, 0 errors); 2026-11-01 (moved from 10-28 by Pat) Patrick: Search Console `sc-domain:noblerworks.com` -> submit `https://wargames.noblerworks.com/sitemap.xml`.
+- [ ] 2027-01-15: recheck Search Console for `wargames.noblerworks.com/`. On 2026-12-04 the home page had dropped from the top 10 to pages 3-6 since 2026-11-15; all 5 pages indexed, canonical accepted, no site change near the drop, so it reads as Google re-ranking a new site. Lever if it stays down: something playable in the browser (searchers ask for "free"/"browser"); a static replay of a saved game costs nothing to host.
 
 ## Phase 3 (2026-10-18)
 
