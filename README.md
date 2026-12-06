@@ -19,17 +19,17 @@ If you want something like War Games built for your domain, [get in touch](https
 
 # War Games
 
-AI-powered geopolitical strategy simulation. Three great powers - NATO, Russia, and China - compete for territory, resources, and global dominance on an interactive map. Each faction is controlled by an AI making strategic decisions every turn.
+AI-powered geopolitical strategy simulation. Three great powers - NATO, Russia, and China - compete for territory, resources, and global dominance on an interactive map. Each faction is commanded by a large language model making strategic decisions every turn: Gemini, GPT, Claude, or Claude Code on your own subscription, mixed and matched per faction.
 
 <div align="center">
 
-[![Visit the website](https://img.shields.io/badge/Visit_the_website-wargames.noblerworks.com-c0392b?style=for-the-badge&logo=googlechrome&logoColor=white)](https://wargames.noblerworks.com/)
+[![Watch a replay](https://img.shields.io/badge/%E2%96%B6_Watch_a_replay-in_your_browser-c0392b?style=for-the-badge)](https://wargames.noblerworks.com/play/)
+[![Visit the website](https://img.shields.io/badge/Website-wargames.noblerworks.com-000000?style=for-the-badge&logo=googlechrome&logoColor=white)](https://wargames.noblerworks.com/)
 
-**[→ wargames.noblerworks.com](https://wargames.noblerworks.com/)** · **[▶ Watch a recorded game in your browser](https://wargames.noblerworks.com/play/)**
+**[▶ Watch three Claude models fight it out](https://wargames.noblerworks.com/play/)**: a recorded game, every order and nuke on the map, nothing to install.
 
 </div>
 
-[![Website](https://img.shields.io/badge/Website-wargames.noblerworks.com-red)](https://wargames.noblerworks.com/)
 ![AI Strategy](https://img.shields.io/badge/AI-Strategy%20Simulation-red)
 ![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)
 ![Leaflet](https://img.shields.io/badge/Leaflet-199900?logo=leaflet&logoColor=white)
@@ -38,6 +38,7 @@ AI-powered geopolitical strategy simulation. Three great powers - NATO, Russia, 
 ![Gemini](https://img.shields.io/badge/Google%20Gemini-8E75B2?logo=googlegemini&logoColor=white)
 ![OpenAI](https://img.shields.io/badge/OpenAI-412991?logo=openai&logoColor=white)
 ![Claude](https://img.shields.io/badge/Anthropic%20Claude-D4A574?logo=anthropic&logoColor=white)
+![Claude Code](https://img.shields.io/badge/Claude%20Code-no%20API%20key-D4A574?logo=anthropic&logoColor=white)
 ![License MIT](https://img.shields.io/badge/License-MIT-green)
 ![Open Source](https://img.shields.io/badge/Open%20Source-%E2%9D%A4-red)
 
@@ -336,6 +337,10 @@ npm start        # Production server: API + built client (run `npm run build` fi
 - [CONTRIBUTING.md](CONTRIBUTING.md) - how to contribute
 - [TODO.md](TODO.md) - open work
 
+## Built by Nobler Works
+
+War Games is one of the open-source demos from [Nobler Works](https://noblerworks.com/), a small studio that builds AI agents, simulations and real-time dashboards. The same parts power client work: several models coordinating under rules they cannot break, every decision logged and scored, cost capped per run, and a replay anyone can audit. If you want agents like these working in your own domain, [talk to us](https://noblerworks.com/).
+
 ## License
 
 MIT
@@ -365,6 +370,7 @@ Free, open-source projects from the [Nobler Works](https://noblerworks.com/) tea
 | Project | What it is | |
 |---|---|---|
 | 🛰️ **[IRONSIGHT](https://github.com/NoblerWorks-HQ/IRONSIGHT)** | Real-time OSINT command center - 50+ live intel feeds, no API keys | **[Website →](https://ironsight.noblerworks.com/)** |
+| 🔮 **[Forbidden Knowledge](https://github.com/NoblerWorks-HQ/forbidden-knowledge)** | Lost civilizations, secret societies, banned books and Bible codes - every claim checked against the sources | **[Website →](https://forbidden.noblerworks.com/)** |
 | ⛏️ **[Minecraft Agentic Builder](https://github.com/NoblerWorks-HQ/minecraft-agentic)** | A crew of AI agents builds Minecraft worlds live in your browser | [Repo →](https://github.com/NoblerWorks-HQ/minecraft-agentic) |
 | 📚 **[AI Zero to Hero](https://github.com/PatrickWiloak/ai-zero-to-hero)** | Everything AI in one place: learn, use at work, build, govern, get hired - plus 156 landmark papers in plain language | **[Website →](https://ai.noblerworks.com/)** |
 | ☁️ **[Cloud Zero to Hero](https://github.com/PatrickWiloak/cloud-zero-to-hero)** | AWS, Azure, GCP, Kubernetes, DevOps and FinOps: 72 cert guides, concepts and labs | **[Website →](https://cloud.noblerworks.com/)** |
