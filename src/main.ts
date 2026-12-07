@@ -2,6 +2,7 @@ import { FlatMap } from './flatmap.js'
 import { WarRoom } from './warroom.js'
 import { STATIC_DEMO, installStaticApi, recapHref } from './static-demo.js'
 import type { GameState, ChatMessage, GameEvent, GameControl, UsageSnapshot, SaveSummary, Scorecard, TurnResult, SavedFile } from './types.js'
+import { escapeHtml } from './html.js'
 import 'leaflet/dist/leaflet.css'
 import './style.css'
 
@@ -577,7 +578,7 @@ class WarGamesApp {
       const isNews = msg.agent === 'narrator'
       const color = isDiplo ? (FACTION_COLORS[msg.agent] || '#888') : msg.agent === 'gm' ? '#9b59b6' : isNews ? '#1abc9c' : '#888'
       const sourceTag = isDiplo ? '<span class="feed-source diplo">DIPLO</span>' : isNews ? '<span class="feed-source news">NEWS</span>' : ''
-      html += `<div class="chat-msg">${sourceTag}<span class="chat-agent" style="color:${color}">[${msg.agentName}]</span> <span class="chat-text">${renderMarkdown(msg.message)}</span></div>`
+      html += `<div class="chat-msg">${sourceTag}<span class="chat-agent" style="color:${color}">[${escapeHtml(msg.agentName)}]</span> <span class="chat-text">${renderMarkdown(msg.message)}</span></div>`
     }
     if (this.warRoom.isOpen) this.warRoom.update(this.chatMessages)
     feedEl.innerHTML = html || '<div class="chat-msg chat-empty">Awaiting intelligence...</div>'
@@ -590,7 +591,7 @@ class WarGamesApp {
       let combinedHtml = ''
       for (const msg of factionMsgs.slice(-30)) {
         const color = FACTION_COLORS[msg.agent] || '#888'
-        combinedHtml += `<div class="chat-msg"><span class="chat-agent" style="color:${color}">[${msg.agentName}]</span> <span class="chat-text">${renderMarkdown(msg.message)}</span></div>`
+        combinedHtml += `<div class="chat-msg"><span class="chat-agent" style="color:${color}">[${escapeHtml(msg.agentName)}]</span> <span class="chat-text">${renderMarkdown(msg.message)}</span></div>`
       }
       combinedEl.innerHTML = combinedHtml || '<div class="chat-msg chat-empty">Awaiting orders...</div>'
       combinedEl.scrollTop = combinedEl.scrollHeight
@@ -615,7 +616,7 @@ class WarGamesApp {
       const color = FACTION_COLORS[fId] || '#888'
       const isVictor = fId === victor
       scoresHtml += `<div class="summary-faction ${isVictor ? 'victor' : ''}">
-        <span class="summary-faction-name" style="color:${color}">${faction.name}</span>
+        <span class="summary-faction-name" style="color:${color}">${escapeHtml(faction.name)}</span>
         <span class="summary-faction-stats">${faction.territoryCount} territories - ${faction.units.length} units</span>
         <span class="summary-faction-score" style="color:${color}">${faction.score} pts</span>
       </div>`
@@ -637,8 +638,8 @@ class WarGamesApp {
     body.innerHTML = `
       <div class="summary-header">
         <div class="summary-title">GAME OVER</div>
-        <div class="summary-victor" style="color:${victorColor}">${victor ? `${victorName} wins` : 'Draw'}</div>
-        <div class="summary-subtitle">Turn ${this.state.game.turn} / ${this.state.game.maxTurns}${this.state.game.seed !== undefined ? ` &middot; seed ${this.state.game.seed}` : ''}${this.state.game.scenario ? ` &middot; ${this.state.game.scenario}` : ''}${this.state.game.structuredOutput ? ' &middot; structured output' : ''}${this.state.usage?.total.calls ? ` &middot; ${this.formatCost(this.state.usage.total.costUsd, this.state.usage.total.costComplete)}` : ''}</div>
+        <div class="summary-victor" style="color:${victorColor}">${victor ? `${escapeHtml(victorName)} wins` : 'Draw'}</div>
+        <div class="summary-subtitle">Turn ${this.state.game.turn} / ${this.state.game.maxTurns}${this.state.game.seed !== undefined ? ` &middot; seed ${this.state.game.seed}` : ''}${this.state.game.scenario ? ` &middot; ${escapeHtml(this.state.game.scenario)}` : ''}${this.state.game.structuredOutput ? ' &middot; structured output' : ''}${this.state.usage?.total.calls ? ` &middot; ${this.formatCost(this.state.usage.total.costUsd, this.state.usage.total.costComplete)}` : ''}</div>
       </div>
       <div class="summary-section">
         <div class="summary-section-title">FINAL STANDINGS</div>
@@ -837,7 +838,7 @@ class WarGamesApp {
       const isNews = msg.agent === 'narrator'
       const color = isDiplo ? (FACTION_COLORS[msg.agent] || '#888') : msg.agent === 'gm' ? '#9b59b6' : isNews ? '#1abc9c' : '#888'
       const sourceTag = isDiplo ? '<span class="feed-source diplo">DIPLO</span>' : isNews ? '<span class="feed-source news">NEWS</span>' : ''
-      html += `<div class="chat-msg">${sourceTag}<span class="chat-agent" style="color:${color}">[T${msg.turn} ${msg.agentName}]</span> <span class="chat-text">${renderMarkdown(msg.message)}</span></div>`
+      html += `<div class="chat-msg">${sourceTag}<span class="chat-agent" style="color:${color}">[T${msg.turn} ${escapeHtml(msg.agentName)}]</span> <span class="chat-text">${renderMarkdown(msg.message)}</span></div>`
     }
 
     html += `</div>

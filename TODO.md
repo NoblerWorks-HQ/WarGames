@@ -8,6 +8,11 @@ project, the game is the harness for it. Last commit 2026-08-31.
 
 ---
 
+## Security audit 2026-12-06
+
+- [x] ✅ 2026-12-06 Security audit 2026-12-06: agent names, faction/victor names and scenario escaped before innerHTML in `src/main.ts` (`src/html.ts` escapeHtml + test).
+- [x] ✅ 2026-12-06 Security audit 2026-12-06: link-check `issues: write` moved to the job; lychee-action and create-issue-from-file pinned to commit SHAs.
+
 ## Static replay (2026-12-04)
 
 - [x] 2026-12-04 `claude-code` provider (`claude -p`, no tools/MCP/settings, API key stripped) and `npm run build:demo`: the UI as static files at wargames.noblerworks.com/play/, built by the Pages workflow from `demo-games/` (3 games, Opus vs Sonnet vs Haiku, recorded with the provider). Linked from every site page, the README and llms.txt.
