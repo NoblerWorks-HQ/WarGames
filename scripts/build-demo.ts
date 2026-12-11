@@ -138,6 +138,8 @@ const head = [
   `<meta name="twitter:image" content="${SITE}/img/social.png">`,
   '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
   `<script type="application/ld+json">${JSON.stringify(ld)}</script>`,
+  // Opt-in analytics + cookie banner (site/site-analytics.js); does nothing off wargames.noblerworks.com.
+  '<script defer src="/site-analytics.js"></script>',
 ].join('\n  ')
 const indexFile = join(outDir, 'index.html')
 const before = readFileSync(indexFile, 'utf8')
