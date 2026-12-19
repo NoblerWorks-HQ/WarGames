@@ -1,0 +1,3 @@
+{
+  "_comment": "Mirrors ci.yml: typecheck, lint, test (vitest), build; audit warn-only."
+}
