@@ -16,7 +16,7 @@ export interface ScorecardRow {
   orders: number
   /** Orders the engine refused (unknown unit, unreachable target, unaffordable...). */
   invalid: number
-  /** Orders that were good when given but overtaken by another faction's move that turn; not counted as invalid. */
+  /** Orders that were good when given but spoiled by what happened earlier in the turn (a rival's move, or a first order that already did the job); not counted as invalid. */
   overtaken: number
   /** Turns the faction sent no usable orders. */
   forfeits: number
@@ -67,7 +67,7 @@ export function buildScorecard(state: GameState, turnHistory: TurnResult[], usag
     return {
       faction: id,
       provider: u?.provider ?? (state.game.human === id ? 'human' : null),
-      model: u?.model ?? (state.game.human === id ? 'you' : null),
+      model: u?.model ?? (state.game.human === id ? 'player' : null),
       rank: 0,
       won: state.game.status === 'finished' && state.game.victor === id,
       score: f.score,

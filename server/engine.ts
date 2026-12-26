@@ -218,6 +218,7 @@ export class GameEngine {
     if (this.seats) this.state.game.seats = structuredClone(this.seats)
     this.turnHistory = []
     this.chatLog = []
+    this.recentEvents = []
     this.pendingAlliances = new Map()
     this.allianceSince = new Map()
     this.inbox = {}

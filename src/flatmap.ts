@@ -590,8 +590,9 @@ export class FlatMap {
     }
 
     // Spawn event arcs and local effects for new turn
-    if (state.recentEvents && state.game.turn !== this.lastTurn && state.game.turn > 0) {
-      this.lastTurn = state.game.turn
+    const eventsTurn = state.recentEventsTurn ?? state.game.turn
+    if (state.recentEvents && eventsTurn !== this.lastTurn && eventsTurn > 0) {
+      this.lastTurn = eventsTurn
       const events = state.recentEvents.filter(e => e.type !== 'invalid' && e.type !== 'forfeit')
       this.spawnEventArcs(events, state)
       this.spawnLocalEffects(events, state)

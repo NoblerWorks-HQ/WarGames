@@ -105,6 +105,8 @@ export interface GameState {
     diplomatic: { alliancesRequired: number; turnsRequired: number }
   }
   recentEvents?: GameEvent[]
+  /** The turn recentEvents belong to; absent when it is simply the current one. */
+  recentEventsTurn?: number
   control?: GameControl
   usage?: UsageSnapshot
 }

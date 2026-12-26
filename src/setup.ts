@@ -150,6 +150,7 @@ export class SetupScreen {
       else this.close()
     }
     void refresh()
-    start.focus()
+    this.form.querySelector('select')?.focus({ preventScroll: true })
+    this.form.scrollTop = 0
   }
 }

@@ -44,6 +44,17 @@ export const OUTRO_MS = 1800
 
 const lengthOf = (e: GameEvent) => (e.type === 'nuke' ? NUKE_MS : EVENT_MS)
 
+/** The moment that makes the best still picture: the biggest event, just after it lands. */
+export function stillAt(events: GameEvent[]): number {
+  let at = INTRO_MS
+  let best = { w: 0, ms: INTRO_MS }
+  for (const e of events) {
+    if (weightOf(e) > best.w) best = { w: weightOf(e), ms: at + lengthOf(e) * (e.type === 'nuke' ? 0.76 : 0.65) }
+    at += lengthOf(e)
+  }
+  return best.ms
+}
+
 export const clipLength = (events: GameEvent[]): number => INTRO_MS + events.reduce((n, e) => n + lengthOf(e), 0) + OUTRO_MS
 
 /** At `ms` into the clip: the event playing and how far through it is (0-1), and how many are finished. */

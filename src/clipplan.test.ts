@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipAt, clipEvents, clipLength, EVENT_MS, highlights, INTRO_MS, NUKE_MS, OUTRO_MS } from './clipplan.js'
+import { clipAt, clipEvents, clipLength, EVENT_MS, highlights, INTRO_MS, NUKE_MS, OUTRO_MS, stillAt } from './clipplan.js'
 import type { GameEvent, TurnFrame, TurnResult } from './types.js'
 
 const ev = (type: string, description = type): GameEvent => ({ type, faction: 'nato', description }) as GameEvent
@@ -17,6 +17,11 @@ describe('clip timeline', () => {
     const t = turn(1, 'capture', 'nuke', 'combat', 'capture', 'invalid', 'betrayal', 'combat')
     expect(clipEvents(t).map(e => e.type)).toEqual(['capture', 'nuke', 'combat', 'capture', 'betrayal'])
     expect(clipEvents({ ...t, events: [ev('diplomacy', 'NATO proposes alliance with China')] })).toEqual([])
+  })
+  it('takes the still while the biggest event is playing', () => {
+    const events = [ev('combat'), ev('nuke'), ev('capture')]
+    expect(clipAt(events, stillAt(events)).playing).toBe(events[1])
+    expect(stillAt([])).toBe(INTRO_MS)
   })
   it('walks through intro, each event, then the outro', () => {
     const events = [ev('combat'), ev('nuke')]

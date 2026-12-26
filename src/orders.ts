@@ -37,6 +37,7 @@ export class OrderPanel {
   hide() {
     this.shown = -1
     this.host.classList.add('hidden')
+    document.body.classList.remove('my-move')
   }
 
   /** Follow the game: open when a turn waits for you, close when it doesn't. */
@@ -52,6 +53,7 @@ export class OrderPanel {
     this.orders = []
     this.render(res.briefing, res.actions, state)
     this.host.classList.remove('hidden')
+    document.body.classList.add('my-move')
   }
 
   private render(b: Briefing, actions: ActionInfo[], state: GameState) {

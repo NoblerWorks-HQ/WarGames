@@ -8,13 +8,16 @@
  *    so the demo shows exactly what the server would send.
  * 3. Builds the UI with VITE_STATIC_DEMO=1 and base /play/: src/static-demo.ts answers /api calls
  *    from those files and refuses every write. It opens the newest finished game and replays it.
+ * 4. Writes a page per game (site/play/<id>/), their sitemap, and the results page (site/results/).
  *
- * site/play/ is generated (gitignored); the Pages workflow runs this before checking and deploying site/.
+ * site/play/ and site/results/ are generated (gitignored); the Pages workflow runs this before checking and deploying site/.
  */
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { SavedGame } from '../server/engine.js'
+import { gamePage, resultsPage, SITE, summarizeGame, type GameSummary } from './demo-pages.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const gamesDir = resolve(root, process.env.DEMO_GAMES_DIR || 'demo-games')
@@ -22,7 +25,6 @@ const outDir = join(root, 'site', 'play')
 const port = Number(process.env.DEMO_PORT || 3917)
 const origin = `http://127.0.0.1:${port}`
 
-const SITE = 'https://wargames.noblerworks.com'
 const TITLE = 'War Games replay: three Claude models fight World War III'
 const DESCRIPTION =
   'Watch a recorded War Games match in your browser: NATO, Russia and China each played by a different Claude model, every order and nuke on the map.'
@@ -71,6 +73,7 @@ const server = spawn(join(root, 'node_modules', '.bin', 'tsx'), ['server/index.t
   env: { ...process.env, READ_ONLY: '1', GAMES_DIR: gamesDir, PORT: String(port), HOST: '127.0.0.1', SKIP_MODEL_CHECK: '1' },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
+const summaries: GameSummary[] = []
 try {
   await waitForServer()
   const games = JSON.parse(await get('/api/games')) as { id: string; status: string }[]
@@ -86,7 +89,15 @@ try {
   write('api/games.json', JSON.stringify(games))
   for (const g of games) {
     if (!/^[A-Za-z0-9_-]+$/.test(g.id)) fail(`unexpected game id "${g.id}"`)
-    write(`api/games/${g.id}.json`, await get(`/api/games/${encodeURIComponent(g.id)}`))
+    const saved = await get(`/api/games/${encodeURIComponent(g.id)}`)
+    write(`api/games/${g.id}.json`, saved)
+    // Share image, made with the replay's CLIP > STILL IMAGE button
+    const image = join(gamesDir, `${g.id}.jpg`)
+    if (existsSync(image)) {
+      mkdirSync(join(outDir, g.id), { recursive: true })
+      copyFileSync(image, join(outDir, g.id, 'preview.jpg'))
+    }
+    if (g.status === 'finished') summaries.push(summarizeGame(g.id, JSON.parse(saved) as SavedGame, existsSync(image) ? `${SITE}/play/${g.id}/preview.jpg` : `${SITE}/img/social.png`))
     write(`api/recap/${g.id}.html`, await get(`/api/recap?id=${encodeURIComponent(g.id)}`))
   }
   for (const path of ['config', 'state', 'chat', 'turns', 'scorecard', 'leaderboard', 'providers', 'scenarios']) {
@@ -146,4 +157,20 @@ const before = readFileSync(indexFile, 'utf8')
 const html = before.replace(/<title>[^<]*<\/title>/, head)
 if (html === before) fail('could not set the page head in index.html')
 writeFileSync(indexFile, html)
-console.log(`build-demo: wrote ${outDir}`)
+
+// Two games can end alike (same model, faction and length); search needs distinct titles
+const seen = new Map<string, number>()
+for (const s of summaries) {
+  const n = (seen.get(s.title) ?? 0) + 1
+  seen.set(s.title, n)
+  if (n > 1) s.title = `${s.title.slice(0, 60)} (${n})`
+}
+for (const s of summaries) write(`${s.id}/index.html`, gamePage(root, s))
+write(
+  'sitemap.xml',
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${summaries.map(s => `  <url><loc>${SITE}/play/${s.id}/</loc><priority>0.6</priority></url>`).join('\n')}\n</urlset>\n`
+)
+const resultsDir = join(root, 'site', 'results')
+mkdirSync(resultsDir, { recursive: true })
+writeFileSync(join(resultsDir, 'index.html'), resultsPage(root, summaries))
+console.log(`build-demo: wrote ${outDir} (${summaries.length} game pages) and ${resultsDir}`)

@@ -511,8 +511,9 @@ class WarGamesApp {
     this.updateElapsed()
 
     // Show turn briefing overlay on new turn
-    if (this.state.game.turn > this.lastDisplayedTurn && this.state.game.turn > 0) {
-      this.lastDisplayedTurn = this.state.game.turn
+    const eventsTurn = this.state.recentEventsTurn ?? this.state.game.turn
+    if (eventsTurn > this.lastDisplayedTurn) {
+      this.lastDisplayedTurn = eventsTurn
       this.showTurnBriefing(this.state)
       if (this.warRoom.isOpen) this.warRoom.refresh(this.visibleChat(), this.state)
     }
@@ -741,7 +742,7 @@ class WarGamesApp {
         tr.insertCell().textContent = String(r.score)
         const valid = tr.insertCell()
         valid.textContent = r.validRate === null ? '-' : `${Math.round(r.validRate * 100)}% (${r.invalid} bad / ${r.orders})`
-        if (r.overtaken) valid.title = `${r.overtaken} more were good when given but overtaken by a rival's move; they don't count against it`
+        if (r.overtaken) valid.title = `${r.overtaken} more were good when given but spoiled by what happened earlier in the turn; they don't count against it`
         tr.insertCell().textContent = r.avgLatencyMs === null ? '-' : `${(r.avgLatencyMs / 1000).toFixed(1)}s`
         tr.insertCell().textContent = r.calls ? this.formatCost(r.costUsd, r.costComplete) : '-'
       }
@@ -829,6 +830,7 @@ class WarGamesApp {
     state.game.status = last ? r.final.game.status : 'active'
     state.game.victor = last ? r.final.game.victor : null
     state.recentEvents = t.events
+    state.recentEventsTurn = t.turn
     state.control = { running: false, paused: false, turnExecuting: false, intervalMs: r.final.control?.intervalMs ?? 15000 }
     if (t.turn < r.at) this.map.reset()
     r.at = t.turn

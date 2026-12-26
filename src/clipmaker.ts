@@ -1,11 +1,12 @@
 import { el } from './dom.js'
-import { clipAt, clipEvents, clipLength, highlights, INTRO_MS } from './clipplan.js'
+import { clipAt, clipEvents, clipLength, highlights, INTRO_MS, stillAt } from './clipplan.js'
 import { COUNTRY_TO_TERRITORY, type CountryGeoJSON } from './territories.js'
 import type { GameEvent, GameState, TurnFrame, TurnResult } from './types.js'
 
 const COLORS: Record<string, string> = { nato: '#3498db', russia: '#e74c3c', china: '#f1c40f' }
 const FALLOUT = '#a4d63a'
-const SITE = 'wargames.noblerworks.com'
+/** Clips travel without the site around them, so each frame says it is not real news. */
+const FOOTER = 'AI SIMULATION, NOT REAL NEWS  \u00b7  wargames.noblerworks.com'
 /** 16:9 for X and YouTube; 9:16 for TikTok, Shorts and Reels. */
 const SHAPES = { wide: { w: 1280, h: 720 }, tall: { w: 1080, h: 1920 } } as const
 type Shape = keyof typeof SHAPES
@@ -62,6 +63,26 @@ export class ClipMaker {
         status.textContent = err instanceof Error ? err.message : 'The clip could not be made.'
       }
     }
+    /** One 1280x720 picture of the turn's biggest moment, for a post or a link preview. */
+    const still = async () => {
+      this.ticket++
+      result.replaceChildren()
+      if (!this.build()) {
+        status.textContent = 'The map is still loading. Try again in a moment.'
+        return
+      }
+      const i = turns.findIndex(t => t.turn === Number(pick.value))
+      const canvas = el('canvas', { width: SHAPES.wide.w, height: SHAPES.wide.h })
+      stage.replaceChildren(canvas)
+      const events = clipEvents(turns[i])
+      this.draw(canvas.getContext('2d')!, 'wide', state, turns[i - 1]?.frame ?? turns[i].frame!, turns[i], events, stillAt(events))
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88))
+      if (!blob) return
+      if (this.url) URL.revokeObjectURL(this.url)
+      this.url = URL.createObjectURL(blob)
+      status.textContent = `Done: ${Math.round(blob.size / 1000)} kB.`
+      result.replaceChildren(el('a', { className: 'btn btn-start', href: this.url, download: `wargames-turn-${pick.value}.jpg` }, 'DOWNLOAD'))
+    }
     this.body.replaceChildren(
       el('div', { className: 'summary-header' }, el('div', { className: 'summary-title' }, 'MAKE A CLIP')),
       pick,
@@ -71,6 +92,7 @@ export class ClipMaker {
       el('div', { className: 'summary-actions' },
         el('button', { className: 'btn', type: 'button', onclick: () => void make('wide') }, 'WIDE (X, YOUTUBE)'),
         el('button', { className: 'btn', type: 'button', onclick: () => void make('tall') }, 'TALL (TIKTOK, SHORTS)'),
+        el('button', { className: 'btn', type: 'button', onclick: () => void still() }, 'STILL IMAGE'),
         el('button', { className: 'btn', type: 'button', onclick: () => this.close() }, 'CLOSE'))
     )
   }
@@ -246,7 +268,7 @@ export class ClipMaker {
 
     // Caption
     const latest = playing ?? events[done - 1]
-    const caption = latest ? latest.description.replace(/ \(roll: -?\d+\)/, '') : (turn.narrative ?? '').replace(/[*_]/g, '')
+    const caption = latest ? latest.description.replace(/ \(roll: -?\d+\)/, '') : (turn.narrative ?? '').replace(/[*_]/g, '').replace(/^\s*BREAKING( NEWS)?\s*[:!-]\s*/i, '')
     ctx.fillStyle = '#ffffff'
     const size = tall ? 48 : 24
     ctx.font = font(size, 600)
@@ -254,7 +276,7 @@ export class ClipMaker {
     lines.forEach((line, k) => ctx.fillText(line, w / 2, (tall ? 1530 : h - 82) + k * size * 1.25))
     ctx.fillStyle = '#8fa3b8'
     ctx.font = font(tall ? 34 : 15, 500)
-    ctx.fillText(SITE, w / 2, h - (tall ? 70 : 16))
+    ctx.fillText(FOOTER, w / 2, h - (tall ? 70 : 16))
   }
 
   private drawEvent(ctx: CanvasRenderingContext2D, e: GameEvent, t: number, map: GameState['map']['territories'], px: (id: string) => [number, number], k: number, w: number, h: number) {

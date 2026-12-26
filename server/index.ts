@@ -88,14 +88,16 @@ engine.onTurnComplete = () => saves.save(engine.snapshot())
 
 // Get current game state
 app.get('/api/state', (_req, res) => {
+  // The game's turn counter moves on as soon as a turn starts thinking; this says which turn the events are from
+  const recentEventsTurn = engine.turnHistory.at(-1)?.turn ?? 0
   // While a person is playing, the browser gets what their seat can see, not the whole board
   const seat = engine.viewer()
   if (seat) {
     const usage = engine.usageSnapshot()
-    res.json({ ...engine.viewFor(seat), recentEvents: engine.eventsFor(seat, engine.recentEvents), control: engine.control(), usage })
+    res.json({ ...engine.viewFor(seat), recentEvents: engine.eventsFor(seat, engine.recentEvents), control: engine.control(), usage, recentEventsTurn })
     return
   }
-  res.json({ ...engine.state, recentEvents: engine.recentEvents, control: engine.control(), usage: engine.usageSnapshot() })
+  res.json({ ...engine.state, recentEvents: engine.recentEvents, control: engine.control(), usage: engine.usageSnapshot(), recentEventsTurn })
 })
 
 // Results so far for the current game: per-seat provider, score, valid-order rate, cost, latency
@@ -228,7 +230,7 @@ async function applySeats(raw: unknown): Promise<string | null> {
   }
   setRoleProviders(pins)
   engine.human = human
-  engine.seats = Object.fromEntries(SEATS.map(seat => [seat, seat === human ? { provider: 'human', model: 'you' } : seatFor(seat)]))
+  engine.seats = Object.fromEntries(SEATS.map(seat => [seat, seat === human ? { provider: 'human', model: 'player' } : seatFor(seat)]))
   return null
 }
 
@@ -243,7 +245,7 @@ app.get('/api/estimate', (req, res) => {
   try {
     const seats = Object.fromEntries([...SEATS, 'narrator'].map(seat => {
       const v = req.query[seat]
-      if (v === 'human') return [seat, { provider: 'human', model: 'you' }]
+      if (v === 'human') return [seat, { provider: 'human', model: 'player' }]
       const now = seatFor(seat)
       if (typeof v !== 'string' || !v) return [seat, now]
       const spec = parseProviderSpec(v)
