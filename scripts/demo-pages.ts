@@ -164,7 +164,7 @@ export function resultsPage(root: string, games: GameSummary[]): string {
 <p>Who wins when language models run the superpowers? These are the ${finished.length} recorded games you can <a href="/play/">watch turn by turn</a>. In each round every model plays every faction once, with the same dice.</p>
 <h2>By model</h2>
 <div class="tablewrap"><table><tr><th>Model</th><th>Games</th><th>Wins</th><th>Average rank</th><th>Average score</th><th>Nukes</th><th>Betrayals</th><th>Secret objectives</th><th>Valid orders</th></tr>${modelRows}</table></div>
-<p class="note"><strong>Read this with care.</strong> ${finished.length} games is a small sample: a gap of one or two wins is luck as often as skill.${providers.size === 1 ? ' So far only Claude models have been recorded, so this says nothing yet about GPT or Gemini.' : ''}</p>
+<p class="note"><strong>Read this with care.</strong> ${finished.length} games is a small sample: a gap of one or two wins is luck as often as skill.${finished.some(g => Object.values(g.game.state.game.seats ?? {}).some(x => x.provider === 'claude-code')) ? ' Claude models are listed by family name, whichever version Claude Code served that day.' : ''}${providers.size === 1 ? ' So far only Claude models have been recorded, so this says nothing yet about GPT or Gemini.' : ''}</p>
 <h2 style="margin-top:40px">By faction</h2>
 <p>The default start is not balanced: NATO begins far ahead. The level start gives all three the same land, stock and army.</p>
 <div class="tablewrap"><table><tr><th>Faction</th><th>Games</th><th>Wins</th><th>Average score</th></tr>${seatRows}</table></div>

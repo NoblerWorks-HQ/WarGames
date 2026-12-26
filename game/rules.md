@@ -21,11 +21,22 @@ Starting positions are deliberately asymmetric (they follow the real-world balan
 
 Everyone starts level on nuclear (tech 1; NATO and Russia hold 2 warheads, China 1), so nobody can retaliate until someone researches Second Strike.
 
+The other 12 territories start neutral and are held by mercenaries (1-4 each).
+
+### Scenarios
+
+| Name | Start |
+|------|-------|
+| `default` | The table above |
+| `mirror` | Everyone level; no world events or objectives. See below |
+| `cold-war` | 1962: two nuclear superpowers across Europe, China with the largest army. Kennedy, Khrushchev and Mao |
+| `pacific` | NATO has left Europe and holds Southeast Asia, on China's doorstep |
+
+A scenario file (`game/scenarios/*.json`) lists only what differs from `game/initial-world.json`.
+
 ### Mirror scenario
 
 `SCENARIO=mirror` (`game/scenarios/mirror.json`) starts every faction level: 3 territories (NATO: western_na, eastern_na, alaska; Russia: western_russia, central_asia, ukraine; China: southeast_asia, india, pakistan), all plains with the same three yields (4 gold 3 food 2 knowledge / 3 iron 2 food 2 uranium / 2 gold 2 iron 1 influence); 6 units (4 infantry, 1 armor, 1 artillery); 18 gold / 14 food / 12 iron / 9 influence / 7 knowledge / 6 uranium; tech 2/1/1/1; 2 warheads; **no continent bonuses**; every other territory neutral with mercenaries. Identical play from this start ends in a draw. What still differs is the neighbourhood (which neutral land, and how much coast, is next door), so a tournament still rotates models through the seats. The personas get an override note retracting their default starting claims.
-
-The other 12 territories start neutral and are held by mercenaries (1-4 each).
 
 ## Map
 
@@ -86,16 +97,21 @@ substitutes another unit for you.
 | `move` | `unit`, `to` | Move to a territory in range: one that's adjacent or, for armor, two steps away through a territory you own with no foreign units. Entering neutral or undefended land captures it, and neutral land with mercenaries means a fight. Moving into enemy units is an attack, so the target must be adjacent. |
 | `attack` | `unit`, `target` | Attack an adjacent territory you don't own. If it's empty you take it. |
 | `fortify` | `territory` | 2 iron. +2 defense on a territory you own until it's captured. |
-| `recruit` | `type`, `territory` | Raise a unit in a territory **you own**. |
+| `recruit` | `type`, `territory` | Raise a unit in a territory **you own**. 1 gold less from economic 2. |
 | `research` | `tech` | Raise one track a level (see Tech). |
 | `trade` | `to`, `offer` | Give resources to another faction. The full offer must be affordable or nothing moves. The recipient is told. |
-| `spy` | `target` | 2 influence (1 with intelligence 1). The target shows up in your **next** turn's briefing. |
+| `spy` | `target` | 2 influence (1 with intelligence 1). The target shows up in your **next** turn's briefing. From intelligence 1 you also read the orders its owner gave this turn. |
 | `diplomacy` | `to`, `proposal: "alliance"` | Propose an alliance (see Diplomacy). Any other proposal text is only delivered to the target as a message. |
 | `break_alliance` | `to` | End an alliance. You become an Oathbreaker for good and gain +3 attack for the rest of the turn. |
 | `message` | `message`, optional `to` | Up to 280 characters. With `to` only that faction receives it; otherwise both others do. |
 | `hire_mercenary` | `territory` | 5 gold. Take one mercenary from a territory that has mercenaries and that you border or stand in, as your own infantry. A neutral territory becomes yours. |
 | `build_nuke` | - | Needs nuclear 1. Costs 10 gold + 5 uranium (8 + 3 from nuclear 2). |
 | `nuke` | `target` | Spends one warhead you hold (see Nuclear exchange). |
+| `sabotage` | `target` | Needs intelligence 2. 3 influence. Wrecks the fortification on enemy land, or steals 3 gold from its owner if there is none. The victim learns it happened, not who did it. |
+| `false_flag` | `target`, `to` | Needs intelligence 3. 5 influence. One unit on enemy land loses 1 hp, and everyone is told that the faction in `to` did it. |
+| `sanction` | `to` | Needs economic 3. 3 influence. For 3 turns that faction loses 3 gold a turn and nobody can trade with it. |
+
+An order that was good when given but spoiled by what happened earlier in the turn (the target was already taken, the unit destroyed) fails like any other, but is marked "overtaken" and does not count against the faction's valid-order rate.
 
 ## Combat
 
@@ -138,8 +154,8 @@ shown in the end-of-game summary.
 ## Fog of war
 
 You see your territories, territories adjacent to them or to your units, your allies'
-territories, and whatever you spied on last turn. Combat, captures, nukes, betrayals and
-warhead builds and victories are announced to everyone in `recentEvents` (the last 3 turns). Your own events, and trades sent to you, are shown to you as well.
+territories, and whatever you spied on last turn. Combat, captures, nukes, betrayals,
+warhead builds, sanctions, world events and victories are announced to everyone in `recentEvents` (the last 3 turns). Your own events, and trades sent to you, are shown to you as well.
 
 ## Tech
 
@@ -154,13 +170,32 @@ Research costs knowledge only (nuclear also costs uranium). Every track has 3 le
 Effects the engine implements:
 
 - **Military**: 1 unlocks armor, 2 unlocks artillery (ignores fortifications), 3 gives +1 attack and defense to all units, +1 defense to veterans.
-- **Economic**: 1 gives +1 gold per coast territory, 2 gives 10% interest on gold. Level 3 has no effect yet.
-- **Intelligence**: 1 makes spying cost 1 influence. Levels 2 and 3 have no effect yet.
+- **Economic**: 1 gives +1 gold per coast territory, 2 gives 10% interest on gold and makes recruiting 1 gold cheaper, 3 unlocks `sanction`.
+- **Intelligence**: 1 makes spying cost 1 influence and reveals the orders of the spied land's owner, 2 unlocks `sabotage`, 3 unlocks `false_flag`.
 - **Nuclear**: 1 enables `build_nuke` (adjacent strikes only), 2 gives cheaper warheads and global range, 3 gives second strike and deterrence.
 
-`game/tech-tree.json` also describes effects that aren't implemented: sanctions, sabotage,
-false flag, revealing enemy orders, the 20% trade bonus, the recruitment discount, +1 armor
-movement, and research costs in resources other than knowledge and uranium.
+`game/tech-tree.json` lists the same effects as data.
+
+## World events and secret objectives
+
+On unless the scenario turns them off (`mirror` does), `WILDCARDS=0` is set, or the box is unticked when a game starts. Both come from the game's seed, apart from the battle dice, so the same seed deals the same events and objectives. The code is `server/wildcards.ts`.
+
+**World events** strike every 4th turn, before orders are resolved:
+
+| Event | Effect |
+|-------|--------|
+| Oil shock | Middle East, Iran and Colombia & Venezuela pay +4 gold a turn to their holder for 3 turns |
+| Coup | One territory with no troops in it breaks away with 2 mercenary bands (never a faction's last) |
+| Harvest failure | Everyone loses a quarter of their food |
+| Tech leak | Every faction behind the tech leader gains 4 knowledge |
+| Cyberattack | The richest treasury loses a fifth of its gold |
+| Peace summit | Every faction that never broke an alliance gains 4 influence |
+
+**Secret objectives**: each faction is dealt one, shown only in its own briefing: hold two named territories, hold a number of coasts, see a rival end with 3 territories or fewer, end in an alliance without ever breaking one, or end with 4 warheads. Achieving it adds 20 points when the game ends.
+
+## Playing a seat yourself
+
+One seat can be a person. They get the same briefing and the same three orders as a model, and the game waits for them. Rivals' stock, tech, private messages, reasoning and orders stay hidden until the game ends.
 
 ## Nuclear exchange
 
@@ -185,7 +220,7 @@ Checked at the end of every turn. If more than one faction qualifies at once, th
 
 If nobody has won by turn 20, the highest score wins (an exact tie is a draw):
 
-`score = territories × 10 + (sum of all four tech levels) × 2 + min(20, floor(all six resources / 20))`
+`score = territories × 10 + (sum of all four tech levels) × 2 + min(20, floor(all six resources / 20)) + 20 if the secret objective is met`
 
 A stockpile is never worth more than two territories. The formula is in `server/score.ts` and is part of every faction's briefing.
 

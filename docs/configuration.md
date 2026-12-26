@@ -57,7 +57,7 @@ OPENAI_API_KEY=...
 ANTHROPIC_API_KEY=...
 ```
 
-Or pick them in the browser: the box under each faction panel overrides these for the next game.
+Or pick them in the browser: **New game** has a menu per seat, which overrides these for that game.
 
 ## Advanced Configuration
 
@@ -76,7 +76,8 @@ Or pick them in the browser: the box under each faction panel overrides these fo
 | `CLAUDE_CODE_MODEL` | `sonnet` | Model for the `claude-code` provider |
 | `CLAUDE_CODE_BIN` | `claude` | Path to the Claude Code CLI |
 | `SKIP_MODEL_CHECK` | _(unset)_ | Set to `1` to skip the startup model check |
-| `SCENARIO` | `default` | Starting position. `default` is the lopsided real-world map; `mirror` gives all three factions identical land (plains, same yields), forces, stock, tech and warheads, with no continent bonuses, so identical play ends in a draw. Also pickable in the UI between games. Files live in `game/scenarios/` |
+| `SCENARIO` | `default` | Starting position. `default` is the lopsided real-world map; `mirror` gives all three factions identical land (plains, same yields), forces, stock, tech and warheads, with no continent bonuses, so identical play ends in a draw. `cold-war` is 1962 with Kennedy, Khrushchev and Mao; `pacific` puts NATO next door to China and leaves Europe empty. Also pickable under **New game**. Files live in `game/scenarios/` |
+| `WILDCARDS` | _(scenario's own)_ | World events and secret objectives: `1` on, `0` off. Unset, they are on everywhere except `mirror`. See [the rules](../game/rules.md#world-events-and-secret-objectives) |
 | `STRUCTURED_OUTPUT` | _(off)_ | `1` uses each vendor's native structured output for faction orders: OpenAI JSON mode, Gemini `application/json`, and for Anthropic a forced `submit_orders` tool call. It changes what the models are doing, so it's recorded in the game and the summary. A server that rejects it (an OpenAI-compatible one without JSON mode) forfeits turns rather than silently falling back |
 | `SEED` | _(random per game)_ | Seed for every die roll (a number, or any text). The same seed replays the same dice, so the same orders give the same battles. The seed of each game is shown in the opening message and the end-of-game summary |
 | `<PROVIDER>_PRICE_INPUT_PER_M` / `_OUTPUT_PER_M` | _(built-in table)_ | Override the USD-per-million-token price used for the cost estimate, e.g. `OPENAI_PRICE_INPUT_PER_M=0.2` and `OPENAI_PRICE_OUTPUT_PER_M=1.2`. Set both. A model with no price shows tokens but no cost |
@@ -91,7 +92,8 @@ The `OPENAI_BASE_URL` option means you can use any OpenAI-compatible API, includ
 - Compact JSON format for all orders (no prose in game data)
 - 15-second timeouts prevent runaway calls
 - A rate limit (429), provider error (5xx) or dropped connection is retried up to twice with exponential backoff (1s, 2s, honouring `Retry-After`, capped at 8s) instead of forfeiting the turn; timeouts and other 4xx errors are not retried (`server/retry.ts`)
-- Games end after `maxTurns` turns (20, set in `game/initial-world.json`) and the turn loop stops itself, so one game is at most 80 provider calls (three factions + the narrator per turn)
+- **New game** shows the number of calls and a rough cost before anything is spent (`GET /api/estimate`)
+- Games end after `maxTurns` turns (20, set in `game/initial-world.json`; 5 to 40 under **New game**) and the turn loop stops itself, so a 20-turn game is at most 80 provider calls (three factions + the narrator per turn)
 - Every call's tokens, latency and estimated cost are tallied per faction and shown live in the UI (`GET /api/state` carries the same numbers as `usage`). Prices are a small table in `server/pricing.ts` taken from third-party trackers, so check them before quoting a figure, and override them in `.env` if they are stale
 
 **Rough cost of a full 20-turn game.** A faction prompt is about 10-13k characters on turn 1 (measured), roughly 3k tokens, and grows as the game does; the figures below assume about 4k input and 150 output tokens per faction call and a small narrator call, with unmeasured output lengths. That is about 250k input and 11k output tokens per game: roughly **$0.10** on Gemini 3.5 Flash-Lite, **$0.06** on GPT-5.6 Luna and **$0.60** on Claude Sonnet 5 at the listed prices. Treat these as order-of-magnitude; the in-game Cost readout is the real number.

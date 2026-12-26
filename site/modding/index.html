@@ -42,8 +42,9 @@
 <ul><li><strong>rules.md</strong>: the rules the factions play by, covering map, terrain, resources, units, combat and victory conditions.</li>
 <li><strong>tech-tree.json</strong>: the four research tracks (military, economic, intelligence and nuclear), their costs and effects.</li>
 <li><strong>initial-world.json</strong>: starting territories, adjacency, resources and units, plus <code>maxTurns</code> (20 by default).</li>
+<li><strong>scenarios/</strong>: other starting positions, each a short file of what differs from the default. Add your own and it appears on the New game screen.</li>
 <li><strong>factions/</strong>: the persona prompt each faction's AI plays. Rewrite a leader and the faction changes character.</li></ul>
-<p><code>rules.md</code> and <code>tech-tree.json</code> describe the rules, but the numbers that are actually enforced (costs, ranges, combat) are in <code>server/engine.ts</code>. Change both when you rebalance.</p>
+<p><code>rules.md</code> and <code>tech-tree.json</code> describe the rules, but the numbers that are actually enforced (costs, ranges, combat) are in <code>server/engine.ts</code>, and world events and secret objectives are in <code>server/wildcards.ts</code>. Change both when you rebalance.</p>
 <p>Read the <a href="../nuclear-exchange/">nuclear exchange rules</a> before changing the nuclear track, and see <a href="https://github.com/NoblerWorks-HQ/WarGames/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> for the checks a pull request needs.</p>
 </div>
 <section id="nobler-works"><div class="wrap">

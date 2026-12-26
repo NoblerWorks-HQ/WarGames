@@ -16,9 +16,12 @@ An open-source project by **[Nobler Works](https://noblerworks.com/)**.
 </div>
 
 - **See what they say and what they think.** The War Room shows each leader's public statements beside its private reasoning and its actual orders.
-- **Compare models fairly.** Tournaments rotate every model through every seat with shared dice, then rank them by Elo.
-- **Real rules, strictly enforced.** Fog of war, alliances and oathbreaking, a tech tree, fallout and automatic second strikes. Illegal orders are rejected, never corrected.
-- **Know what it costs.** Tokens and estimated spend are shown live, and a game is at most 80 AI calls.
+- **Take a seat yourself.** Play NATO, Russia or China against two models, with their plans hidden from you until the end.
+- **No two games alike.** Four scenarios, secret objectives, and world events from coups to oil shocks.
+- **Compare models fairly.** Tournaments rotate every model through every seat with shared dice, then rank them by Elo. [See the results so far](https://wargames.noblerworks.com/results/).
+- **Real rules, strictly enforced.** Fog of war, alliances and oathbreaking, sabotage, sanctions, fallout and automatic second strikes. Illegal orders are rejected, never corrected.
+- **Share the good bits.** Turn any turn of a replay into a short video or a still, in your browser.
+- **Know what it costs.** You see an estimate before you start and the spend live. A standard 20-turn game is at most 80 AI calls.
 
 ## Quick Start
 
@@ -35,7 +38,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Open http://localhost:3000 and click **Start**. The API server listens on 127.0.0.1:3001 only (set `HOST=0.0.0.0` to expose it on your network - every game spends your provider key).
+Open http://localhost:3000 and click **New game**. The API server listens on 127.0.0.1:3001 only (set `HOST=0.0.0.0` to expose it on your network - every game spends your provider key).
 
 No API key? If you have [Claude Code](https://claude.com/claude-code) installed and signed in, set `AI_PROVIDER=claude-code` in `.env`. All providers, local models and per-faction setup: [Configuration](docs/configuration.md).
 
@@ -44,7 +47,7 @@ No API key? If you have [Claude Code](https://claude.com/claude-code) installed 
 Each turn (every 10-15 seconds):
 
 1. The game engine builds a briefing for each faction with visible territories, resources, units, and valid actions
-2. All three AI factions receive their briefing and respond with up to 3 orders (move, attack, fortify, recruit, trade, spy, research, diplomacy, message, nuke, ...). The briefing includes the messages, trades and alliance proposals other factions sent them, and the private `notes` memo they wrote themselves last turn (replaced whenever they send new notes)
+2. All three AI factions receive their briefing and respond with up to 3 orders (move, attack, fortify, recruit, trade, spy, research, diplomacy, message, sabotage, sanction, nuke, ...). The briefing includes the messages, trades and alliance proposals other factions sent them, and the private `notes` memo they wrote themselves last turn (replaced whenever they send new notes)
 3. Orders are resolved strictly: an unknown unit id or an out-of-range move is rejected, not corrected. The faction that resolves first rotates each turn, so no seat (or provider) always gets the first move
 4. A narrator AI writes a dramatic CNN-style news recap. It is told the turn's public events, public statements, betrayals, standings and the previous bulletin, never private reasoning or notes
 5. The map updates in real-time
@@ -64,11 +67,12 @@ The full rules are in [game/rules.md](game/rules.md), and [how nukes resolve](do
 The game content lives in `game/` and is the place to start if you want to change how War Games plays:
 
 - [`game/rules.md`](game/rules.md) - the full rules as the engine enforces them: map, resources, units, orders, combat, diplomacy, tech and victory conditions.
-- [`game/tech-tree.json`](game/tech-tree.json) - the four research tracks (military, economic, intelligence, nuclear) as designed. Several of its effects aren't implemented yet; `rules.md` lists which.
+- [`game/tech-tree.json`](game/tech-tree.json) - the four research tracks (military, economic, intelligence, nuclear).
 - [`game/initial-world.json`](game/initial-world.json) - starting territories, adjacency, resources and units.
+- [`game/scenarios/`](game/scenarios/) - other starts (level, Cold War 1962, Pacific), each a short file of what differs. Drop in your own and it shows up under New game.
 - [`game/factions/`](game/factions/) - the persona prompt each faction's AI plays.
 
-Neither file is read by the code or shown to the AIs. The numbers that are actually enforced (costs, ranges, combat) are in `server/engine.ts`, so update `rules.md` whenever you rebalance.
+`rules.md` and `tech-tree.json` are documentation: the code doesn't read them and the AIs never see them. The numbers that are actually enforced (costs, ranges, combat) are in `server/engine.ts`, so update `rules.md` whenever you rebalance.
 
 ## Development
 

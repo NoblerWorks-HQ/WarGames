@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How War Games Works: Turn Engine, Orders and AI Narrator</title>
-<meta name="description" content="How the War Games engine runs a turn: faction briefings, nine order types, combat, an AI news narrator, and cost controls that cap a game at 80 calls.">
+<meta name="description" content="How the War Games engine runs a turn: faction briefings, sixteen order types, combat, world events, an AI news narrator, and cost controls.">
 <link rel="canonical" href="https://wargames.noblerworks.com/how-it-works/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 <meta name="author" content="Nobler Works">
 <meta property="og:title" content="How War Games Works: Turn Engine, Orders and AI Narrator">
-<meta property="og:description" content="How the War Games engine runs a turn: faction briefings, nine order types, combat, an AI news narrator, and cost controls that cap a game at 80 calls.">
+<meta property="og:description" content="How the War Games engine runs a turn: faction briefings, sixteen order types, combat, world events, an AI news narrator, and cost controls.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://wargames.noblerworks.com/how-it-works/">
 <meta property="og:site_name" content="War Games">
@@ -21,13 +21,13 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@Nobler_Works">
 <meta name="twitter:title" content="How War Games Works: Turn Engine, Orders and AI Narrator">
-<meta name="twitter:description" content="How the War Games engine runs a turn: faction briefings, nine order types, combat, an AI news narrator, and cost controls that cap a game at 80 calls.">
+<meta name="twitter:description" content="How the War Games engine runs a turn: faction briefings, sixteen order types, combat, world events, an AI news narrator, and cost controls.">
 <meta name="twitter:image" content="https://wargames.noblerworks.com/img/social.png">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <link rel="stylesheet" href="../style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://noblerworks.com/#org", "name": "Nobler Works", "url": "https://noblerworks.com/", "sameAs": ["https://x.com/Nobler_Works", "https://www.youtube.com/@NoblerWorks", "https://www.tiktok.com/@noblerworks", "https://www.threads.com/@noblerworks", "https://github.com/NoblerWorks-HQ"], "founder": [{"@type": "Person", "name": "Patrick Wilson"}, {"@type": "Person", "name": "Daniel Casale"}]}, {"@type": "WebSite", "@id": "https://wargames.noblerworks.com/#site", "url": "https://wargames.noblerworks.com/", "name": "War Games", "publisher": {"@id": "https://noblerworks.com/#org"}, "inLanguage": "en"}, {"@type": "TechArticle", "@id": "https://wargames.noblerworks.com/how-it-works/#page", "url": "https://wargames.noblerworks.com/how-it-works/", "name": "How War Games Works: Turn Engine, Orders and AI Narrator", "description": "How the War Games engine runs a turn: faction briefings, nine order types, combat, an AI news narrator, and cost controls that cap a game at 80 calls.", "isPartOf": {"@id": "https://wargames.noblerworks.com/#site"}, "inLanguage": "en", "datePublished": "2026-10-17", "dateModified": "2026-10-18", "author": {"@id": "https://noblerworks.com/#org"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "War Games", "item": "https://wargames.noblerworks.com/"}, {"@type": "ListItem", "position": 2, "name": "How War Games works", "item": "https://wargames.noblerworks.com/how-it-works/"}]}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://noblerworks.com/#org", "name": "Nobler Works", "url": "https://noblerworks.com/", "sameAs": ["https://x.com/Nobler_Works", "https://www.youtube.com/@NoblerWorks", "https://www.tiktok.com/@noblerworks", "https://www.threads.com/@noblerworks", "https://github.com/NoblerWorks-HQ"], "founder": [{"@type": "Person", "name": "Patrick Wilson"}, {"@type": "Person", "name": "Daniel Casale"}]}, {"@type": "WebSite", "@id": "https://wargames.noblerworks.com/#site", "url": "https://wargames.noblerworks.com/", "name": "War Games", "publisher": {"@id": "https://noblerworks.com/#org"}, "inLanguage": "en"}, {"@type": "TechArticle", "@id": "https://wargames.noblerworks.com/how-it-works/#page", "url": "https://wargames.noblerworks.com/how-it-works/", "name": "How War Games Works: Turn Engine, Orders and AI Narrator", "description": "How the War Games engine runs a turn: faction briefings, sixteen order types, combat, world events, an AI news narrator, and cost controls.", "isPartOf": {"@id": "https://wargames.noblerworks.com/#site"}, "inLanguage": "en", "datePublished": "2026-10-17", "dateModified": "2026-12-26", "author": {"@id": "https://noblerworks.com/#org"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "War Games", "item": "https://wargames.noblerworks.com/"}, {"@type": "ListItem", "position": 2, "name": "How War Games works", "item": "https://wargames.noblerworks.com/how-it-works/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -42,17 +42,23 @@
 <h2>The turn loop</h2>
 <ol><li><strong>Briefing.</strong> The engine builds a briefing for each faction: its visible territories, resources, units and the actions that are valid right now.</li>
 <li><strong>Orders.</strong> All three factions receive their briefing in parallel and answer with strategic orders in compact JSON. There is no prose in the game data.</li>
-<li><strong>Resolution.</strong> Orders resolve in faction order (NATO, Russia, China): movement, combat, territory changes and resource gains.</li>
+<li><strong>Resolution.</strong> Orders resolve one faction at a time, and a different faction goes first each turn. An order that breaks the rules is rejected, never corrected.</li>
 <li><strong>Narration.</strong> A narrator AI writes a dramatic, news-style recap of the turn.</li>
 <li><strong>Update.</strong> Turn history is stored and the map updates for every connected client.</li></ol>
 <h2>What a faction can do</h2>
-<p>Each faction can move, attack, fortify, recruit, trade, spy, research, negotiate diplomacy, or launch a nuke. See <a href="../nuclear-exchange/">the nuclear exchange rules</a> for how the last one resolves.</p>
+<p>Each faction gives up to three orders a turn. It can move, attack, recruit, fortify, hire mercenaries, research, spy, trade, talk, form and break alliances, and build and launch nukes. Late research unlocks sabotage, false flag attacks and sanctions. See <a href="../nuclear-exchange/">the nuclear exchange rules</a> for how the last one resolves.</p>
+<h2>World events and secret objectives</h2>
+<p>Every fourth turn something happens that nobody ordered: an oil shock, a coup in an undefended country, a failed harvest, a tech leak, a cyberattack or a peace summit. Each leader is also dealt a secret objective worth 20 points, and only that leader knows it.</p>
+<h2>Play it yourself</h2>
+<p>One of the three seats can be you. You get the same briefing and the same three orders as a model, and the other two keep their plans, stock and orders hidden until the game ends.</p>
+<h2>Scenarios</h2>
+<ul><li><strong>World War III</strong>: the real-world balance. NATO starts far ahead.</li><li><strong>Mirror</strong>: everyone starts level, for comparing models.</li><li><strong>Cold War 1962</strong>: two nuclear superpowers face off across Europe.</li><li><strong>Pacific Flashpoint</strong>: NATO sits on China's doorstep and Europe is up for grabs.</li></ul>
 <h2>Factions</h2>
 <div class="tablewrap"><table><tr><th>Faction</th><th>Leader</th><th>Strategy</th></tr><tr><td>NATO</td><td>President Trump</td><td>Tech advantage, coalition warfare, aggressive dealmaking</td></tr><tr><td>Russia</td><td>President Putin</td><td>Defensive depth, nuclear deterrence, cold calculation</td></tr><tr><td>China</td><td>President Xi Jinping</td><td>Economic leverage, patience, long-term strategy</td></tr></table></div>
 <h2>Cost controls</h2>
-<ul><li>Defaults to cheap, fast models.</li><li>15-second timeouts prevent runaway calls.</li><li>Rate limits, provider errors and dropped connections are retried up to twice with exponential backoff instead of forfeiting the turn.</li><li>A game ends after 20 turns, so it makes at most 80 provider calls: three factions plus the narrator, every turn.</li></ul>
+<ul><li>Defaults to cheap, fast models.</li><li>15-second timeouts prevent runaway calls.</li><li>Rate limits, provider errors and dropped connections are retried up to twice with exponential backoff instead of forfeiting the turn.</li><li>A standard game ends after 20 turns, so it makes at most 80 provider calls: three factions plus the narrator, every turn.</li><li>The New game screen shows the number of calls and a rough cost before you start.</li></ul>
 <h2>Architecture</h2>
-<p>A Vite and TypeScript frontend draws a Leaflet map with territory overlays and combat effects. An Express server holds the game engine and a thin provider abstraction that calls Gemini, OpenAI or Anthropic directly, with no agent framework. Game state lives in memory only, so restarting the server drops the game in progress.</p>
+<p>A Vite and TypeScript frontend draws a Leaflet map with territory overlays and combat effects. An Express server holds the game engine and a thin provider abstraction that calls Gemini, OpenAI or Anthropic directly, with no agent framework. Every finished turn is saved to disk, so a game can be resumed, replayed or shared.</p>
 </div>
 <section id="nobler-works"><div class="wrap">
   <h2>Built by Nobler Works</h2>

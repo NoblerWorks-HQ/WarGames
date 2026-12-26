@@ -4,7 +4,7 @@ import cors from 'cors'
 import { existsSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { GameEngine, listScenarios, scenarioInfo } from './engine.js'
+import { GameEngine, listScenarios, scenarioInfo, type SavedGame } from './engine.js'
 import { ACTIONS } from './actions.js'
 import { parseHumanOrders } from './human.js'
 import { estimateGame } from './pricing.js'
@@ -114,6 +114,9 @@ app.get('/api/scenarios', (_req, res) => {
 })
 
 // A self-contained HTML recap of the current game, or of a saved one (?id=...)
+/** An unfinished save with a person in a seat holds the rivals' secrets: readable only through the game itself. */
+const sealed = (g: SavedGame) => !!g.state.game.human && g.state.game.status !== 'finished'
+
 app.get('/api/recap', (req, res) => {
   const id = req.query.id
   if (!id && engine.viewer()) {
@@ -125,6 +128,10 @@ app.get('/api/recap', (req, res) => {
     game = typeof id === 'string' && id ? saves.load(id) : engine.snapshot()
   } catch (err) {
     res.status(404).json({ error: err instanceof Error ? err.message : String(err) })
+    return
+  }
+  if (sealed(game)) {
+    res.status(403).json({ error: 'the recap opens when the game ends' })
     return
   }
   res.type('html')
@@ -146,7 +153,9 @@ app.get('/api/leaderboard', (_req, res) => {
 // One saved game in full, for viewing it in the browser without loading it into the shared engine
 app.get('/api/games/:id', (req, res) => {
   try {
-    res.json(saves.load(req.params.id))
+    const game = saves.load(req.params.id)
+    if (sealed(game)) res.status(403).json({ error: 'this game opens when it ends' })
+    else res.json(game)
   } catch (err) {
     res.status(404).json({ error: err instanceof Error ? err.message : String(err) })
   }

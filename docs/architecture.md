@@ -17,6 +17,9 @@ server/
   engine.ts         - Game engine, turn resolution, combat, diplomacy
   types.ts          - TypeScript interfaces for game state, orders, events
   saves.ts          - Saved games (games/<id>.json), written after every turn
+  actions.ts        - Every order: cost, fields, tech needed (prompt, reply schema and order form read it)
+  wildcards.ts      - World events and secret objectives
+  human.ts          - Checks orders sent by a person
   score.ts          - The end-of-game score formula
   scorecard.ts      - Per-seat results of one game
   tournament.ts     - Tournament schedule, runner and results (CLI: tournament-cli.ts)
@@ -25,6 +28,9 @@ server/
   pricing.ts, usage.ts - Token and cost estimates
 src/
   main.ts           - Frontend entry point (controls, load, replay, leaderboard)
+  setup.ts          - New game screen
+  orders.ts         - Order panel when you play a seat
+  clipmaker.ts, clipplan.ts - Turn clips and stills, drawn and recorded in the browser
   warroom.ts        - War Room view
   flatmap.ts        - Leaflet map rendering, territory overlays, UI
   effects/          - Map and screen animations (impacts, per-territory effects)
@@ -32,7 +38,7 @@ src/
 game/
   factions/         - Faction persona markdown files
   initial-world.json - Starting game state and map configuration
-  scenarios/        - Other starting positions (mirror.json + its persona note)
+  scenarios/        - Other starting positions (a .json of what differs + a persona note)
   rules.md          - Full game rules (map, resources, units, combat, victory)
   tech-tree.json    - Research tracks, costs and effects
 ```
@@ -41,11 +47,14 @@ game/
 
 `server/engine.ts` runs the turn loop:
 
-1. Build a briefing for each faction (visible territories, resources, units, valid actions)
-2. Call `getFactionOrders()` in parallel for all 3 factions
-3. Parse JSON responses, resolve orders (movement, combat, research, diplomacy, nukes, etc.)
-4. Call `getNarrative()` for a dramatic news-style recap
-5. Store turn history, broadcast state to clients via polling
+1. Every 4th turn, a world event strikes (`server/wildcards.ts`)
+2. Build a briefing for each faction (visible territories, resources, units, valid actions)
+3. Call `getFactionOrders()` in parallel for every faction still standing
+4. Parse JSON responses, resolve orders (movement, combat, research, diplomacy, nukes, etc.)
+5. Call `getNarrative()` for a dramatic news-style recap
+6. Store turn history, broadcast state to clients via polling
+
+When a person holds a seat, step 3 waits for `POST /api/orders`, and every read endpoint goes through `viewFor()`, which removes what that seat is not allowed to know until the game ends.
 
 ## Nuclear exchange
 
