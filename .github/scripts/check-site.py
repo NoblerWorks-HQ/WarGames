@@ -124,6 +124,9 @@ for page in pages:
         fail(f"{rel}: missing canonical link")
 
 sitemap = (SITE / "sitemap.xml").read_text(encoding="utf-8")
+games_sitemap = SITE / "play" / "sitemap.xml"  # generated with the pages of the recorded games
+if games_sitemap.exists():
+    sitemap += games_sitemap.read_text(encoding="utf-8")
 locs = set(re.findall(r"<loc>([^<]+)</loc>", sitemap))
 canon = {p.canonical for pg, p in parsed.items() if pg.name != "404.html"}
 for missing in sorted(canon - locs):

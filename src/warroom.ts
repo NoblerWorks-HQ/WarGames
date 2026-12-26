@@ -128,6 +128,12 @@ export class WarRoom {
         col.append(line)
       }
 
+      if (faction.hidden) {
+        col.append(el('div', 'wr-none', 'Their thinking and orders stay sealed until the game ends.'))
+        grid.append(col)
+        continue
+      }
+
       col.append(el('div', 'wr-h', 'Privately thinking'))
       const decided = turn.orders[fid]
       if (!decided?.reasoning && !decided?.notes) col.append(el('div', 'wr-none', 'No reasoning given.'))

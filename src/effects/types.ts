@@ -7,6 +7,10 @@ export interface NukeBlast {
   ring: L.CircleMarker
   flash: L.CircleMarker
   startTime: number
+  duration: number // frames
+  // Largest radius each part reaches, in screen pixels
+  ringRadius: number
+  flashRadius: number
 }
 
 // A self-contained in-place animation. FlatMap calls update(t) every frame

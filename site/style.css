@@ -59,3 +59,5 @@ code{font:14px ui-monospace,Menlo,monospace;background:var(--panel);border:1px s
 .nw{display:grid;grid-template-columns:minmax(0,240px) 1fr;gap:24px;align-items:center}
 .nw img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
 @media (max-width:640px){.nw{grid-template-columns:1fr}}
+.tablewrap{overflow-x:auto}.tablewrap table{border-collapse:collapse;width:100%;font-size:14px}.tablewrap th,.tablewrap td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}.tablewrap th{color:var(--muted);font-weight:600}
+.prose .shot img{max-width:100%}

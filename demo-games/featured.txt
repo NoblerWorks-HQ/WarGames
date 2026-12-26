@@ -1,1 +1,1 @@
-demo-claude-mirror-r1-mirror-g2
+claude-trio-r1-default-g2

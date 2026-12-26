@@ -7,6 +7,7 @@
 
 import { getProvider } from './ai-provider.js'
 import type { AIProvider, GenerateOptions } from './ai-provider.js'
+import { ACTION_NAMES } from './actions.js'
 import { estimateCost } from './pricing.js'
 import type { CallUsage } from './usage.js'
 import type { FactionOrders } from './types.js'
@@ -27,7 +28,7 @@ export const ORDERS_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['move', 'attack', 'fortify', 'recruit', 'trade', 'spy', 'research', 'diplomacy', 'build_nuke', 'nuke', 'break_alliance', 'message', 'hire_mercenary'] },
+          action: { type: 'string', enum: ACTION_NAMES },
         },
         required: ['action'],
       },
@@ -71,7 +72,8 @@ Respond with ONLY valid JSON. No prose, no markdown, no code fences.
 Use territory IDs (snake_case like "western_na", "central_asia") not display names.
 Use exact unit IDs from "units"; an order naming an unknown or out-of-range unit is rejected.
 Each unit can move or attack once per turn. At most ${MAX_ORDERS} orders; extra orders are dropped.
-Format: {"orders":[{"action":"move|attack|fortify|recruit|trade|spy|research|diplomacy|build_nuke|nuke|break_alliance|message|hire_mercenary",...params}],"reasoning":"<1 sentence>","notes":"<optional, max 300 chars: a private memo to yourself, returned as yourNotes next turn>"}`
+Orders of all factions resolve one after another, yours in the order you list them.
+Format: {"orders":[{"action":"${ACTION_NAMES.join('|')}",...params}],"reasoning":"<1 sentence>","notes":"<optional, max 300 chars: a private memo to yourself, returned as yourNotes next turn>"}`
 
     console.log(`[${factionId}] Requesting orders from ${provider.name}...`)
     const text = await generateTracked(provider, prompt, onUsage, { schema: ORDERS_SCHEMA })

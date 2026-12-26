@@ -46,6 +46,10 @@ export interface TournamentConfig {
   budgetUsd: number
   narrate: boolean
   structuredOutput: boolean
+  /** Play only this game id; the others are left out of the run. */
+  only?: string
+  /** World events and secret objectives; undefined leaves it to each scenario. */
+  wildcards?: boolean
 }
 
 export interface GameRecord {
@@ -130,7 +134,8 @@ export interface RunDeps {
 /** Play (or resume) every scheduled game until done or out of budget. */
 export async function runTournament(cfg: TournamentConfig, deps: RunDeps): Promise<TournamentResults> {
   const log = deps.log ?? (() => {})
-  const games = schedule(cfg)
+  const games = schedule(cfg).filter(g => !cfg.only || g.id === cfg.only)
+  if (!games.length) throw new Error(`No game "${cfg.only}" in this schedule; --dry-run lists them`)
   const byLabel = Object.fromEntries(cfg.entrants.map(e => [e.label, e.spec]))
   const entrantOf = Object.fromEntries(cfg.entrants.map(e => [e.label, e]))
   const records: GameRecord[] = []
@@ -270,7 +275,7 @@ export function resultsMarkdown(r: TournamentResults): string {
     '',
     `${r.finished} of ${r.scheduled} games finished${r.stoppedForBudget ? ' (stopped at the budget; re-run with the same --id to resume)' : ''}. ` +
       `Scenarios: ${c.scenarios.join(', ')}. Rounds: ${c.rounds}. Turn limit: ${c.maxTurns ?? 'scenario default'}. ` +
-      `Structured output: ${c.structuredOutput ? 'on' : 'off'}. Narrator: ${c.narrate ? 'on' : 'off'}. Estimated spend: $${r.costUsd.toFixed(4)}.`,
+      `Structured output: ${c.structuredOutput ? 'on' : 'off'}. Narrator: ${c.narrate ? 'on' : 'off'}. Wildcards: ${c.wildcards === false ? 'off' : 'scenario default'}. Estimated spend: $${r.costUsd.toFixed(4)}.`,
     '',
     'Each model played every seat equally often, with the same dice per round. Small samples are noisy: treat a gap of one or two wins as a tie.',
     '',

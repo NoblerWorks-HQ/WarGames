@@ -2,6 +2,8 @@
   "game": {
     "name": "World War III (mirror)",
     "turn": 0,
+    "wildcards": false,
+    "description": "Everyone starts level: same land, stock, tech and army. No world events. The fairest test of a model.",
     "maxTurns": 20,
     "status": "active",
     "startedAt": null,
@@ -797,8 +799,9 @@
       "territoriesRequired": 16
     },
     "economic": {
-      "goldRequired": 100,
-      "coastTerritoriesRequired": 8
+      "goldRequired": 200,
+      "coastTerritoriesRequired": 8,
+      "turnsRequired": 3
     },
     "diplomatic": {
       "alliancesRequired": 2,

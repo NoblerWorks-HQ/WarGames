@@ -33,7 +33,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="../">War Games</a>
-  <nav><a href="../play/">Watch a replay</a><a href="../#faq">FAQ</a><a href="../how-it-works/">How it works</a><a href="../nuclear-exchange/">Nuclear rules</a><a href="https://github.com/NoblerWorks-HQ/WarGames">GitHub</a></nav>
+  <nav><a href="../play/">Watch a replay</a><a href="../results/">Results</a><a href="../#faq">FAQ</a><a href="../how-it-works/">How it works</a><a href="../nuclear-exchange/">Nuclear rules</a><a href="https://github.com/NoblerWorks-HQ/WarGames">GitHub</a></nav>
 </div></header>
 <main id="main"><div class="wrap prose">
 <div class="crumbs"><a href="../">War Games</a> / Modding War Games</div>
@@ -42,8 +42,9 @@
 <ul><li><strong>rules.md</strong>: the rules the factions play by, covering map, terrain, resources, units, combat and victory conditions.</li>
 <li><strong>tech-tree.json</strong>: the four research tracks (military, economic, intelligence and nuclear), their costs and effects.</li>
 <li><strong>initial-world.json</strong>: starting territories, adjacency, resources and units, plus <code>maxTurns</code> (20 by default).</li>
+<li><strong>scenarios/</strong>: other starting positions, each a short file of what differs from the default. Add your own and it appears on the New game screen.</li>
 <li><strong>factions/</strong>: the persona prompt each faction's AI plays. Rewrite a leader and the faction changes character.</li></ul>
-<p><code>rules.md</code> and <code>tech-tree.json</code> describe the rules, but the numbers that are actually enforced (costs, ranges, combat) are in <code>server/engine.ts</code>. Change both when you rebalance.</p>
+<p><code>rules.md</code> and <code>tech-tree.json</code> describe the rules, but the numbers that are actually enforced (costs, ranges, combat) are in <code>server/engine.ts</code>, and world events and secret objectives are in <code>server/wildcards.ts</code>. Change both when you rebalance.</p>
 <p>Read the <a href="../nuclear-exchange/">nuclear exchange rules</a> before changing the nuclear track, and see <a href="https://github.com/NoblerWorks-HQ/WarGames/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> for the checks a pull request needs.</p>
 </div>
 <section id="nobler-works"><div class="wrap">
@@ -59,7 +60,7 @@
 </div></section>
 </main>
 <footer><div class="wrap">
-<div class="more"><a href="../how-it-works/">How War Games works</a><a href="../nuclear-exchange/">Nuclear exchange rules</a><a href="../ai-providers/">Claude vs Gemini vs ChatGPT in War Games</a><a href="../modding/">Modding War Games</a><a href="https://github.com/NoblerWorks-HQ/WarGames">Source on GitHub</a><a href="https://noblerworks.com/">noblerworks.com</a></div>
+<div class="more"><a href="../results/">AI wargame results</a><a href="../how-it-works/">How War Games works</a><a href="../nuclear-exchange/">Nuclear exchange rules</a><a href="../ai-providers/">Claude vs Gemini vs ChatGPT in War Games</a><a href="../modding/">Modding War Games</a><a href="https://github.com/NoblerWorks-HQ/WarGames">Source on GitHub</a><a href="https://noblerworks.com/">noblerworks.com</a></div>
 <p>War Games is open source (MIT), built by <a href="https://noblerworks.com/">Nobler Works</a>.</p>
 </div></footer>
 <script defer src="/site-analytics.js"></script>

@@ -53,3 +53,22 @@ export function splitUnitedStates(geometry: GeoJSON.Polygon | GeoJSON.MultiPolyg
   }
   return parts
 }
+
+/** Where Russia splits: the Urals. */
+export const RUSSIA_SPLIT_LNG = 60
+
+/** Western Russia and Siberia. Chukotka polygons past the antimeridian (negative longitudes) are Siberia. */
+export function splitRussia(geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon): { western: Polygon[]; siberia: Polygon[] } {
+  const polys = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+  const parts = { western: [] as Polygon[], siberia: [] as Polygon[] }
+  for (const poly of polys) {
+    if (poly[0][0][0] < 0) {
+      parts.siberia.push(poly)
+      continue
+    }
+    const { west, east } = clipPolygon(poly, RUSSIA_SPLIT_LNG)
+    if (west) parts.western.push(west)
+    if (east) parts.siberia.push(east)
+  }
+  return parts
+}

@@ -1,0 +1,3 @@
+
+
+SCENARIO OVERRIDE - PACIFIC FLASHPOINT: this game does not begin from the positions described above. Ignore the STARTING POSITION, unit counts, starting tech, warhead counts, uranium deposits, neighbour lists and "biggest/best/weakest" claims in your profile: they describe a different scenario. NATO holds North America, Southeast Asia and Australia and has left Europe, which is neutral and up for grabs. China holds East Asia, India and Pakistan and faces NATO's forward base in Southeast Asia. Russia holds its own three territories between them. Each side has 2 warheads. Your briefing is the only source of truth for what you hold and where. Your personality and strategic style still apply.

@@ -32,6 +32,26 @@ export interface Faction {
   pacts: string[]
   territoryCount: number
   score: number
+  /** The turn this faction was knocked out (no territory, no units). It takes no further part. */
+  eliminated?: number
+  /** Turns in a row it has met the economic victory condition. */
+  economicTurns?: number
+  /** Dealt at the start when wildcards are on; worth OBJECTIVE_POINTS at the end. Secret from the other factions. */
+  objective?: Objective
+  /** Sanctioned by a rival: loses gold and cannot trade through this turn. */
+  sanctions?: { by: string; until: number }
+  /** Set in what a human player is shown of a rival: its stock, tech and arsenal are withheld. */
+  hidden?: boolean
+}
+
+export interface Objective {
+  kind: 'hold' | 'coast' | 'cripple' | 'loyal' | 'arsenal'
+  text: string
+  territories?: string[]
+  faction?: string
+  count?: number
+  /** Settled when the game ends. */
+  met?: boolean
 }
 
 export interface ContinentBonus {
@@ -63,6 +83,15 @@ export interface GameState {
     structuredOutput?: boolean
     /** Seat -> provider/model that played it, when known. */
     seats?: Record<string, SeatModel>
+    description?: string
+    /** World events and secret objectives are in play. */
+    wildcards?: boolean
+    /** Oil producers pay extra gold through this turn. */
+    oilShockUntil?: number
+    /** The seat a person plays, if any. */
+    human?: string
+    /** Who leads each faction in this scenario, for the narrator. */
+    cast?: string
   }
   map: {
     territories: Record<string, Territory>
@@ -72,10 +101,12 @@ export interface GameState {
   factions: Record<string, Faction>
   victoryConditions: {
     domination: { territoriesRequired: number }
-    economic: { goldRequired: number; coastTerritoriesRequired: number }
+    economic: { goldRequired: number; coastTerritoriesRequired: number; /** Turns in a row it must hold; 1 in saves from before this existed. */ turnsRequired?: number }
     diplomatic: { alliancesRequired: number; turnsRequired: number }
   }
   recentEvents?: GameEvent[]
+  /** The turn recentEvents belong to; absent when it is simply the current one. */
+  recentEventsTurn?: number
   control?: GameControl
   usage?: UsageSnapshot
 }
@@ -85,6 +116,8 @@ export interface GameControl {
   paused: boolean
   turnExecuting: boolean
   intervalMs: number
+  /** The turn waiting for the person playing, if any. */
+  awaiting?: { seat: string; turn: number } | null
 }
 
 export interface RoleUsage {
@@ -119,6 +152,7 @@ export interface ChatMessage {
   agentName: string
   channel: string
   message: string
+  audience?: string[]
 }
 
 export interface ScorecardRow {
@@ -131,6 +165,8 @@ export interface ScorecardRow {
   territories: number
   orders: number
   invalid: number
+  /** Orders that were good when given but overtaken by another faction's move; absent in older saves. */
+  overtaken?: number
   forfeits: number
   validRate: number | null
   betrayals: number
@@ -167,7 +203,7 @@ export interface SaveSummary {
 /** The board after a turn: just what changes, laid over the game's map to replay it. */
 export interface TurnFrame {
   territories: Record<string, { owner: string | null; fortified: boolean; mercenaries: number; fallout?: boolean }>
-  factions: Record<string, Pick<Faction, 'units' | 'score' | 'territoryCount' | 'resources' | 'tech' | 'nukes' | 'alliances' | 'oathbreaker'>>
+  factions: Record<string, Pick<Faction, 'units' | 'score' | 'territoryCount' | 'resources' | 'tech' | 'nukes' | 'alliances' | 'oathbreaker' | 'eliminated' | 'economicTurns'>>
 }
 
 /** Which provider and model played a seat. */

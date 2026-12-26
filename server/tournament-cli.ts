@@ -8,6 +8,9 @@
  *   --budget 5                         USD: no new turn starts once the estimate reaches this
  *   --id <name>                        tournament id; re-running with the same id resumes
  *   --narrate                          also call the narrator each turn (off by default: extra cost, no effect on play)
+ *   --no-wildcards                     no world events or secret objectives (they follow the seed, so every rotation gets the same ones)
+ *   --only <game id>                   play just this game of the schedule (see --dry-run). Run several at once, then
+ *                                      once more without it to write the full results
  *   --allow-unpriced                   run models with no known price (their spend is NOT counted toward --budget)
  *   --dry-run                          print the schedule and exit without calling any model
  *
@@ -35,6 +38,8 @@ const { values } = parseArgs({
     budget: { type: 'string', default: '5' },
     id: { type: 'string' },
     narrate: { type: 'boolean', default: false },
+    only: { type: 'string' },
+    'no-wildcards': { type: 'boolean', default: false },
     'dry-run': { type: 'boolean', default: false },
     'allow-unpriced': { type: 'boolean', default: false },
   },
@@ -81,6 +86,8 @@ const cfg: TournamentConfig = {
   maxTurns: positiveInt('max-turns', values['max-turns']),
   budgetUsd,
   narrate: values.narrate,
+  only: values.only,
+  wildcards: values['no-wildcards'] ? false : undefined,
   structuredOutput: structuredOutputEnabled(),
 }
 
@@ -123,7 +130,7 @@ mkdirSync(dir, { recursive: true })
 const quiet = console.log
 console.log = () => {}
 const results = await runTournament(cfg, {
-  makeEngine: g => new GameEngine({ seed: g.seed, scenario: g.scenario, structuredOutput: cfg.structuredOutput, narrate: cfg.narrate }),
+  makeEngine: g => new GameEngine({ seed: g.seed, scenario: g.scenario, structuredOutput: cfg.structuredOutput, narrate: cfg.narrate, wildcards: cfg.wildcards }),
   store: new SaveStore(dir),
   pinSeats: setRoleProviders,
   log: line => quiet(line),

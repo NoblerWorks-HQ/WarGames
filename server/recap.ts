@@ -66,7 +66,7 @@ export function renderRecap(g: SavedGame): string {
 
   const timeline = g.turnHistory
     .map(t => {
-      const big = t.events.filter(e => ['capture', 'nuke', 'betrayal', 'victory', 'diplomacy'].includes(e.type) && !/proposes/.test(e.description))
+      const big = t.events.filter(e => ['capture', 'nuke', 'betrayal', 'victory', 'diplomacy', 'elimination', 'economic_lead'].includes(e.type) && !/proposes/.test(e.description))
       const text = t.narrative || big.map(e => e.description).join('. ') || 'A quiet turn.'
       const tags = big.length && t.narrative ? `<ul>${big.slice(0, 6).map(e => `<li>${esc(e.description)}</li>`).join('')}</ul>` : ''
       return `<li><span class="turn">T${t.turn}</span><div><p>${esc(text)}</p>${tags}</div></li>`

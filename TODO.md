@@ -4,9 +4,28 @@ Open work for War Games. Public MIT repo under `NoblerWorks-HQ`, so anything her
 visible - keep notes accurate and free of anything internal.
 
 Status is research/exploration: the multi-provider AI abstraction is the point of the
-project, the game is the harness for it. Last commit 2026-08-31.
+project, the game is the harness for it. Last pass 2026-12-26.
 
 ---
+
+## Play a seat, wildcards and sharing (2026-12-26)
+
+- [x] 2026-12-26 Play one seat yourself; rivals' secrets stay on the server until the game ends. New game screen with seats, scenario, turns, seed, wildcards and a cost estimate.
+- [x] 2026-12-26 Tech tree finished (sanctions, sabotage, false flags, intercepted orders, cheaper recruiting), world events, secret objectives, Cold War 1962 and Pacific scenarios.
+- [x] 2026-12-26 Valid-order rate no longer counts orders spoiled by earlier events of the same turn.
+- [x] 2026-12-26 Fallout on the map, turn clips and stills, a page per recorded game, `/results/`, `?game=<id>` links.
+- [x] 2026-12-26 Dependencies updated. TypeScript stays on 5.9 until typescript-eslint supports 7 (#17).
+- [ ] **Cross-vendor tournament.** Every recorded game is Claude against Claude, so `/results/` says nothing about GPT or Gemini. With OpenAI and Gemini keys: `npm run tournament -- --lineup claude-code:sonnet,openai,gemini --rounds 1 --narrate --allow-unpriced`, copy the games into `demo-games/`, add a still per game (replay > CLIP > STILL IMAGE, saved as `<id>.jpg`).
+- [ ] The cost estimate assumes typical call sizes, not measured ones; compare it with a real bill after that run.
+- [ ] Watch whether the economic victory (200 gold + 8 coasts for 3 turns) is reachable by real models; it happened in 3 of 48 games between random players and in none of the recorded ones.
+
+## Replay, site and README pass (2026-12-26)
+
+- [x] 2026-12-26 Replay: blasts were sized in metres on a pixel marker and painted the map white; 8 of 25 territories never showed an owner (`src/territories.ts` + test); feeds and War Room gave away the ending; false "GAME OVER" mid-replay; phone layout; map legend and unit badges (most of #14).
+- [x] 2026-12-26 Nobler Works link and end-of-game note on `/play/`; FAQ now says the replay runs in the browser; README leads with a GIF and the long sections moved to `docs/`.
+- [x] 2026-12-26 The personal YouTube link in the shared footer (#20, #21) works again: the channel handle was fixed, so the footer needs no change.
+- [x] 2026-12-26 Scoring rewards land (10 each) and caps stockpiles at 20 points; economic victory needs 200 gold + 8 coasts for 3 turns running, with a warning (#12); a faction with no land and no units is eliminated, last one standing wins (#13). Factions are now told the scoring rule.
+- [x] 2026-12-26 `demo-games/` re-recorded under the new rules (6 games, Opus vs Sonnet vs Haiku, default and mirror maps).
 
 ## Security audit 2026-12-06
 
@@ -43,7 +62,7 @@ project, the game is the harness for it. Last commit 2026-08-31.
 - [x] 2026-10-18 Read-only demo: `READ_ONLY=1`, `PORT`, `/api/games/:id`, `Dockerfile`, `demo-games/`. Docker image built and run locally. **Hosting is not planned** (2026-10-18): WarGames is open source and runs locally for fun; a hosted demo isn't worth the expense. The mode stays for anyone who wants to share their own games.
 - [x] 2026-10-18 Found while testing: the built UI loads its script with `crossorigin`, so any port other than 3000/3001 got 403s on its own files. Same-origin is now accepted in read-only mode only (in normal mode it would reopen DNS rebinding against a key-spending server). Normal mode on a LAN address (`HOST=0.0.0.0`) still has this limitation.
 - [x] 2026-10-18 Header tightened so nothing wraps at 1280px.
-- [ ] Nothing here has met a real model yet: no API keys were configured in this environment. First real step: `npm run tournament -- --max-turns 5` (about $0.40 by the untested estimates), then `npm run leaderboard`.
+- [ ] Played with real Claude models through `claude-code`; the paid API paths still have not met a real model. First real step: `npm run tournament -- --max-turns 5` (about $0.40 by the untested estimates), then `npm run leaderboard`.
 
 ## Phase 2 (2026-10-18)
 
@@ -71,7 +90,7 @@ Built on branch `gameplay-fixes`; 92 tests. Exercised end to end against a fake 
 - [x] 2026-10-18 War Room: per leader and turn, public statements vs private reasoning and notes vs orders and results.
 - [ ] Token extraction for the three providers (`usage` fields) follows each vendor's documented response shape and the Gemini SDK types, but no real call has been made. Run one game per provider and check the Cost readout against the provider's dashboard. Gemini output tokens are `total - prompt`, which includes thinking tokens.
 - [ ] The README per-game cost figures ($0.10 / $0.06 / $0.60) are estimates from measured prompt size and assumed output length, not from a real game.
-- [ ] Fallout has no map visual yet; it only shows in briefings and the Arbiter's chat.
+- [x] 2026-12-26 Fallout shows on the map.
 
 ## Gameplay review (2026-10-17)
 

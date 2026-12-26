@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://wargames.noblerworks.com/sitemap.xml
+Sitemap: https://wargames.noblerworks.com/play/sitemap.xml

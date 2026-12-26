@@ -30,7 +30,7 @@ check the server console before anything else.
    Gemini, OpenAI and Anthropic behind one `generate(prompt)` call, and they disagree about
    JSON, refusals and token limits. A change validated on Gemini alone is half-validated.
 4. **Docs move with code.** New env var, new order type, new faction behaviour? Update the
-   matching table in `README.md` in the same PR.
+   matching table in `docs/configuration.md` or `game/rules.md` in the same PR.
 
 ## Ground rules that bite newcomers
 
