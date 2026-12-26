@@ -3,6 +3,9 @@ import { WarRoom } from './warroom.js'
 import { STATIC_DEMO, installStaticApi, recapHref } from './static-demo.js'
 import type { GameState, ChatMessage, GameEvent, GameControl, UsageSnapshot, SaveSummary, Scorecard, TurnResult, SavedFile } from './types.js'
 import { escapeHtml } from './html.js'
+import { SetupScreen, type NewGame } from './setup.js'
+import { OrderPanel } from './orders.js'
+import { ClipMaker } from './clipmaker.js'
 import 'leaflet/dist/leaflet.css'
 import './style.css'
 
@@ -33,8 +36,17 @@ const EVENT_ICONS: Record<string, string> = {
   hire_mercenary: '\uD83D\uDCB5',
   attrition: '\uD83C\uDF5E',
   elimination: '\uD83D\uDC80',
-  economic_lead: '\uD83D\uDCC8'
+  economic_lead: '\uD83D\uDCC8',
+  world_event: '\uD83C\uDF0D',
+  sabotage: '\uD83D\uDCA3',
+  false_flag: '\uD83C\uDFAD',
+  sanction: '\uD83D\uDEAB'
 }
+
+const SEAT_NAMES: Record<string, string> = { nato: 'NATO', russia: 'Russia', china: 'China' }
+
+/** Short names for the side panels. */
+const PANEL_NAMES: Record<string, string> = { 'NATO / United States': 'USA / NATO', 'Russian Federation': 'Russia', "People's Republic of China": 'China' }
 
 /** More than this at once hides the map. */
 const MAX_TOASTS = 5
@@ -64,6 +76,9 @@ class WarGamesApp {
   private control: GameControl = { running: false, paused: false, turnExecuting: false, intervalMs: 15000 }
   private speedSynced = false
   private warRoom: WarRoom
+  private setup: SetupScreen
+  private orderPanel: OrderPanel
+  private clips: ClipMaker
   /** A saved game shown straight from its file, without loading it into the shared server game. */
   private local: SavedFile | null = null
   /** READ_ONLY server: viewing saved games only. */
@@ -76,20 +91,21 @@ class WarGamesApp {
     this.map = new FlatMap(container)
     this.warRoom = new WarRoom(document.getElementById('warroom-modal')!, document.getElementById('warroom-body')!, FACTION_COLORS, () => this.turns())
 
-    document.getElementById('btn-start')!.addEventListener('click', () => this.startGame())
+    document.getElementById('btn-start')!.addEventListener('click', () => void this.setup.open(this.speedMs()))
     document.getElementById('btn-pause')!.addEventListener('click', () => this.pauseGame())
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame())
     document.getElementById('btn-step')!.addEventListener('click', () => this.stepGame())
     document.getElementById('btn-stop')!.addEventListener('click', () => this.stopGame())
     document.getElementById('btn-reset')!.addEventListener('click', () => this.resetGame())
-    const scenarioSelect = document.getElementById('scenario-select') as HTMLSelectElement
-    scenarioSelect.addEventListener('change', async () => {
-      await this.post('/api/reset', { scenario: scenarioSelect.value })
-      this.clearLocal()
-      await this.fetchState()
+    this.setup = new SetupScreen(document.getElementById('setup-modal')!, document.getElementById('setup-form') as HTMLFormElement, g => this.startGame(g))
+    this.orderPanel = new OrderPanel(document.getElementById('order-panel')!, SEAT_NAMES)
+    this.clips = new ClipMaker(document.getElementById('clip-modal')!, document.getElementById('clip-body')!, () => this.map.countries())
+    document.getElementById('replay-clip')!.addEventListener('click', () => {
+      const r = this.replay
+      if (!r) return
+      this.replayToggle(false)
+      this.clips.open(r.final, r.turns, r.at)
     })
-    void this.loadScenarios()
-    void this.loadProviders()
     const loadSelect = document.getElementById('load-select') as HTMLSelectElement
     loadSelect.addEventListener('mousedown', () => void this.refreshSaves())
     loadSelect.addEventListener('focus', () => void this.refreshSaves())
@@ -138,11 +154,15 @@ class WarGamesApp {
   private async checkReadOnly() {
     try {
       const { readOnly }: { readOnly: boolean } = await (await fetch('/api/config')).json()
-      if (!readOnly) return
+      if (!readOnly) {
+        const id = linkedGame()
+        if (id && !this.control.running) await this.loadGame(id)
+        return
+      }
       this.readOnly = true
       document.body.classList.add('read-only')
       const saves: SaveSummary[] = await (await fetch('/api/games')).json()
-      const pick = saves.find(g => g.status === 'finished') ?? saves[0]
+      const pick = saves.find(g => g.id === linkedGame()) ?? saves.find(g => g.status === 'finished') ?? saves[0]
       if (pick) await this.loadLocal(pick.id)
       // The published demo opens straight into the replay, playing, so a visitor sees the game unfold.
       if (STATIC_DEMO && pick) {
@@ -241,11 +261,15 @@ class WarGamesApp {
     this.renderChat()
   }
 
-  private async startGame() {
-    if (!this.control.running) this.clearLocal()
-    const res = await this.post('/api/start', { intervalMs: this.speedMs(), seats: this.seatChoices() })
-    if (!res.ok) return this.reportRefusal(res)
+  /** Start the game chosen on the setup screen; returns the server's refusal, or null. */
+  private async startGame(game: NewGame): Promise<string | null> {
+    const res = await this.post('/api/start', game).catch(() => null)
+    if (!res) return 'The game server is not answering.'
+    if (!res.ok) return (await res.json().catch(() => ({}))).error ?? `Refused (${res.status})`
+    this.clearLocal()
+    this.speedSynced = false
     await this.fetchState()
+    return null
   }
 
   private async pauseGame() {
@@ -261,7 +285,7 @@ class WarGamesApp {
   /** Play one turn and stay paused; starts a fresh game if none is running. */
   private async stepGame() {
     if (!this.control.running) this.clearLocal()
-    const res = await this.post('/api/step', this.control.running ? undefined : { seats: this.seatChoices() })
+    const res = await this.post('/api/step', undefined)
     if (res.ok) await this.fetchState()
     else if (res.status === 400) await this.reportRefusal(res)
   }
@@ -273,34 +297,6 @@ class WarGamesApp {
     await this.fetchState()
   }
 
-  /** Fill the seat pickers: configured vendors, each alone and with its default model. */
-  private async loadProviders() {
-    try {
-      const { vendors, seats }: { vendors: { provider: string; configured: boolean; model: string }[]; seats: Record<string, { provider: string; model: string }> } =
-        await (await fetch('/api/providers')).json()
-      const list = document.getElementById('seat-options')!
-      list.replaceChildren(...vendors.filter(v => v.configured).flatMap(v => [new Option(`${v.provider} (${v.model})`, v.provider), new Option('', `${v.provider}:${v.model}`)]))
-      const missing = vendors.filter(v => !v.configured).map(v => v.provider)
-      for (const fid of ['nato', 'russia', 'china']) {
-        const input = document.querySelector<HTMLInputElement>(`#faction-${fid} .seat-input`)!
-        input.placeholder = `${seats[fid].provider}:${seats[fid].model}`
-        if (missing.length) input.title += ` No API key for: ${missing.join(', ')}.`
-      }
-    } catch (err) {
-      console.error('Failed to list providers:', err)
-    }
-  }
-
-  /** Seat -> typed model, for the next game. Empty seats are left to the server. */
-  private seatChoices(): Record<string, string> {
-    const out: Record<string, string> = {}
-    for (const fid of ['nato', 'russia', 'china']) {
-      const v = document.querySelector<HTMLInputElement>(`#faction-${fid} .seat-input`)!.value.trim()
-      if (v) out[fid] = v
-    }
-    return out
-  }
-
   /** A start/step the server refused (e.g. a bad model name) is shown, not swallowed. */
   private async reportRefusal(res: Response) {
     if (res.ok) return
@@ -308,18 +304,6 @@ class WarGamesApp {
     const statusEl = document.getElementById('game-status')!
     statusEl.textContent = `NOT STARTED: ${body.error ?? res.status}`
     statusEl.style.color = '#e74c3c'
-  }
-
-  /** Scenario names come from the server; the picker only works between games. */
-  private async loadScenarios() {
-    try {
-      const { scenarios, current }: { scenarios: string[]; current: string } = await (await fetch('/api/scenarios')).json()
-      const select = document.getElementById('scenario-select') as HTMLSelectElement
-      select.replaceChildren(...scenarios.map(n => new Option(`Scenario: ${n}`, n)))
-      select.value = current
-    } catch (err) {
-      console.error('Failed to list scenarios:', err)
-    }
   }
 
   /** Fill the Load dropdown from the server's saved games (text nodes only: ids come from disk). */
@@ -348,7 +332,6 @@ class WarGamesApp {
     if (!res.ok) console.error('Load failed:', await res.text())
     await this.fetchState()
     await this.fetchChat()
-    void this.loadScenarios()
   }
 
   private async resetGame() {
@@ -383,9 +366,8 @@ class WarGamesApp {
     this.toggle('btn-pause', running && !paused)
     this.toggle('btn-resume', running && paused)
     this.toggle('btn-stop', running)
-    ;(document.getElementById('scenario-select') as HTMLSelectElement).disabled = running
-    document.querySelectorAll<HTMLInputElement>('.seat-input').forEach(i => (i.disabled = running || !!this.replay))
     ;(document.getElementById('btn-step') as HTMLButtonElement).disabled = turnExecuting
+    if (this.state) void this.orderPanel.sync(this.replay || this.local ? null : this.control.awaiting, this.state)
     if (!this.speedSynced) {
       this.speedSynced = true
       ;(document.getElementById('speed') as HTMLInputElement).value = String(Math.round(intervalMs / 1000))
@@ -522,7 +504,7 @@ class WarGamesApp {
       }
     } else {
       const paused = this.control.running && this.control.paused
-      statusEl.textContent = this.replay ? 'REPLAY' : paused ? 'PAUSED' : this.state.game.status === 'active' ? 'ACTIVE' : 'WAITING'
+      statusEl.textContent = this.replay ? 'REPLAY' : this.control.awaiting ? 'YOUR MOVE' : paused ? 'PAUSED' : this.state.game.status === 'active' ? 'ACTIVE' : 'WAITING'
       statusEl.style.color = this.replay ? '#9aa0a6' : paused ? '#f39c12' : '#4caf50'
     }
 
@@ -540,24 +522,32 @@ class WarGamesApp {
       const panel = document.getElementById(`faction-${factionId}`)
       if (!panel) continue
 
+      // Scenarios can rename a faction (the Soviet Union in 1962)
+      panel.querySelector('.faction-name')!.textContent = PANEL_NAMES[faction.name] ?? faction.name
       panel.classList.toggle('eliminated', !!faction.eliminated)
       const res = faction.resources
       const tech = faction.tech
 
+      // A rival's stock is a secret while you play against it
+      const show = (cls: string, value: number) => { panel.querySelector(cls)!.textContent = faction.hidden ? '?' : value.toLocaleString() }
       panel.querySelector('.f-territories')!.textContent = `${faction.territoryCount}`
-      panel.querySelector('.f-units')!.textContent = `${faction.units.length}`
-      panel.querySelector('.f-gold')!.textContent = `${res.gold}`
-      panel.querySelector('.f-food')!.textContent = `${res.food}`
-      panel.querySelector('.f-iron')!.textContent = `${res.iron}`
-      panel.querySelector('.f-influence')!.textContent = `${res.influence}`
-      panel.querySelector('.f-knowledge')!.textContent = `${res.knowledge}`
-      panel.querySelector('.f-score')!.textContent = `${faction.score}`
-      panel.querySelector('.f-uranium')!.textContent = `${res.uranium || 0}`
-      panel.querySelector('.f-nukes')!.textContent = (faction.nukes || 0).toLocaleString()
-      panel.querySelector('.f-tech-mil')!.textContent = `${tech.military}`
-      panel.querySelector('.f-tech-eco')!.textContent = `${tech.economic}`
-      panel.querySelector('.f-tech-int')!.textContent = `${tech.intelligence}`
-      panel.querySelector('.f-tech-nuc')!.textContent = `${tech.nuclear || 0}`
+      panel.querySelector('.f-units')!.textContent = faction.hidden ? `${faction.units.length} seen` : `${faction.units.length}`
+      show('.f-gold', res.gold)
+      show('.f-food', res.food)
+      show('.f-iron', res.iron)
+      show('.f-influence', res.influence)
+      show('.f-knowledge', res.knowledge)
+      show('.f-uranium', res.uranium || 0)
+      show('.f-score', faction.score)
+      show('.f-nukes', faction.nukes || 0)
+      show('.f-tech-mil', tech.military)
+      show('.f-tech-eco', tech.economic)
+      show('.f-tech-int', tech.intelligence)
+      show('.f-tech-nuc', tech.nuclear || 0)
+      const goal = panel.querySelector('.f-objective')!
+      const o = faction.objective
+      goal.classList.toggle('hidden', !o)
+      goal.textContent = o ? `Secret objective: ${o.text}${this.state.game.status === 'finished' ? (o.met ? ' - ACHIEVED' : ' - failed') : ''}` : ''
 
       const allyEl = panel.querySelector('.f-allies')!
       allyEl.textContent = faction.alliances.length > 0
@@ -700,6 +690,7 @@ class WarGamesApp {
       <div class="summary-actions">
         <button class="btn summary-btn-details" id="btn-replay">REPLAY</button>
         <a class="btn summary-btn-details" id="btn-recap" href="${recapHref(this.local?.id ?? null)}" download title="A single HTML page with the result, scorecard, control chart and bulletins">SHARE RECAP</a>
+        ${this.local ? '<button class="btn summary-btn-details" id="btn-copy-link">COPY LINK</button>' : ''}
         <button class="btn summary-btn-details" id="btn-full-details">FULL DETAILS</button>
         <button class="btn summary-btn-close" id="btn-close-summary">CLOSE</button>
       </div>
@@ -707,6 +698,16 @@ class WarGamesApp {
 
     // Wire up buttons
     document.getElementById('btn-replay')!.addEventListener('click', () => void this.startReplay())
+    document.getElementById('btn-copy-link')?.addEventListener('click', async e => {
+      const url = gameUrl(this.local!.id)
+      const button = e.currentTarget as HTMLButtonElement
+      try {
+        await navigator.clipboard.writeText(url)
+        button.textContent = 'COPIED'
+      } catch {
+        prompt('Link to this game:', url)
+      }
+    })
     document.getElementById('btn-full-details')!.addEventListener('click', () => {
       this.showFullDetails(body)
     })
@@ -738,7 +739,9 @@ class WarGamesApp {
         first.style.color = FACTION_COLORS[r.faction] ?? ''
         tr.insertCell().textContent = `${r.rank}${r.won ? ' (won)' : ''}`
         tr.insertCell().textContent = String(r.score)
-        tr.insertCell().textContent = r.validRate === null ? '-' : `${Math.round(r.validRate * 100)}% (${r.invalid} bad / ${r.orders})`
+        const valid = tr.insertCell()
+        valid.textContent = r.validRate === null ? '-' : `${Math.round(r.validRate * 100)}% (${r.invalid} bad / ${r.orders})`
+        if (r.overtaken) valid.title = `${r.overtaken} more were good when given but overtaken by a rival's move; they don't count against it`
         tr.insertCell().textContent = r.avgLatencyMs === null ? '-' : `${(r.avgLatencyMs / 1000).toFixed(1)}s`
         tr.insertCell().textContent = r.calls ? this.formatCost(r.costUsd, r.costComplete) : '-'
       }
@@ -816,7 +819,7 @@ class WarGamesApp {
     const state: GameState = structuredClone(r.final)
     for (const [id, ft] of Object.entries(frame.territories)) {
       const territory = state.map.territories[id]
-      if (territory) Object.assign(territory, { owner: ft.owner, fortified: ft.fortified, mercenaries: ft.mercenaries })
+      if (territory) Object.assign(territory, { owner: ft.owner, fortified: ft.fortified, mercenaries: ft.mercenaries, fallout: ft.fallout ? { until: 0, resources: {} } : undefined })
     }
     for (const [id, ff] of Object.entries(frame.factions)) {
       if (state.factions[id]) Object.assign(state.factions[id], ff)
@@ -912,6 +915,16 @@ class WarGamesApp {
       document.getElementById('game-summary-modal')!.classList.add('hidden')
     })
   }
+}
+
+/** The game a link asks for: ?game=<id>. */
+function linkedGame(): string | null {
+  return new URLSearchParams(location.search).get('game')
+}
+
+/** Where to send someone to see one game: its own page in the public demo, else this page with the game named. */
+function gameUrl(id: string): string {
+  return STATIC_DEMO ? new URL(`${import.meta.env.BASE_URL}${id}/`, location.href).href : `${location.origin}${location.pathname}?game=${encodeURIComponent(id)}`
 }
 
 function renderMarkdown(str: string): string {

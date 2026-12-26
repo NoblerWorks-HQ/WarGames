@@ -4,7 +4,10 @@ import cors from 'cors'
 import { existsSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { GameEngine, listScenarios } from './engine.js'
+import { GameEngine, listScenarios, scenarioInfo } from './engine.js'
+import { ACTIONS } from './actions.js'
+import { parseHumanOrders } from './human.js'
+import { estimateGame } from './pricing.js'
 import { clampInterval, isAllowedOrigin, isSameOrigin } from './http.js'
 import { parseSeed } from './rng.js'
 import { SaveStore } from './saves.js'
@@ -74,7 +77,9 @@ if (!listScenarios().includes(scenario)) {
   console.error(`Unknown SCENARIO "${scenario}". Available: ${listScenarios().join(', ')}`)
   process.exit(1)
 }
-const engine = new GameEngine({ seed, scenario, structuredOutput: structuredOutputEnabled() })
+// WILDCARDS=0 turns world events and secret objectives off (1 forces them on); unset leaves it to the scenario.
+const envWildcards = process.env.WILDCARDS ? /^(1|true|yes|on)$/i.test(process.env.WILDCARDS) : undefined
+const engine = new GameEngine({ seed, scenario, structuredOutput: structuredOutputEnabled(), wildcards: envWildcards })
 
 // Every finished turn is written to games/<id>.json, so a game can be reloaded, resumed or compared later.
 const gamesDir = process.env.GAMES_DIR ? resolve(process.env.GAMES_DIR) : resolve(dirname(fileURLToPath(import.meta.url)), '../games')
@@ -83,21 +88,36 @@ engine.onTurnComplete = () => saves.save(engine.snapshot())
 
 // Get current game state
 app.get('/api/state', (_req, res) => {
+  // While a person is playing, the browser gets what their seat can see, not the whole board
+  const seat = engine.viewer()
+  if (seat) {
+    const usage = engine.usageSnapshot()
+    res.json({ ...engine.viewFor(seat), recentEvents: engine.eventsFor(seat, engine.recentEvents), control: engine.control(), usage })
+    return
+  }
   res.json({ ...engine.state, recentEvents: engine.recentEvents, control: engine.control(), usage: engine.usageSnapshot() })
 })
 
 // Results so far for the current game: per-seat provider, score, valid-order rate, cost, latency
 app.get('/api/scorecard', (_req, res) => {
+  if (engine.viewer()) {
+    res.status(403).json({ error: 'the scorecard opens when the game ends' })
+    return
+  }
   res.json(buildScorecard(engine.state, engine.turnHistory, engine.usageSnapshot()))
 })
 
 app.get('/api/scenarios', (_req, res) => {
-  res.json({ scenarios: listScenarios(), current: engine.scenario })
+  res.json({ scenarios: listScenarios(), current: engine.scenario, info: listScenarios().map(scenarioInfo) })
 })
 
 // A self-contained HTML recap of the current game, or of a saved one (?id=...)
 app.get('/api/recap', (req, res) => {
   const id = req.query.id
+  if (!id && engine.viewer()) {
+    res.status(403).json({ error: 'the recap opens when the game ends' })
+    return
+  }
   let game
   try {
     game = typeof id === 'string' && id ? saves.load(id) : engine.snapshot()
@@ -146,7 +166,7 @@ app.post('/api/load', (req, res) => {
     engine.restore(saves.load(id))
     // Carry on with the models that played it; older saves fall back to the env configuration.
     const seats = engine.state.game.seats
-    setRoleProviders(seats ? Object.fromEntries(Object.entries(seats).map(([seat, m]) => [seat, { provider: m.provider, model: m.model }])) : null)
+    setRoleProviders(seats ? Object.fromEntries(Object.entries(seats).filter(([, m]) => m.provider !== 'human').map(([seat, m]) => [seat, { provider: m.provider, model: m.model }])) : null)
   } catch (err) {
     res.status(404).json({ error: err instanceof Error ? err.message : String(err) })
     return
@@ -157,7 +177,8 @@ app.post('/api/load', (req, res) => {
 // Get chat log (index-based to avoid duplicates)
 app.get('/api/chat', (req, res) => {
   const since = parseInt(req.query.since as string) || 0
-  const messages = engine.chatLog.slice(since)
+  const seat = engine.viewer()
+  const messages = engine.chatLog.slice(since).filter(m => !seat || !m.audience || m.audience.includes(seat))
   res.json({ messages, total: engine.chatLog.length })
 })
 
@@ -167,6 +188,12 @@ app.get('/api/turns', (req, res) => {
   const turns = since > 0
     ? engine.turnHistory.filter(t => t.turn > since)
     : engine.turnHistory
+  const seat = engine.viewer()
+  if (seat) {
+    // Rival orders, reasoning and notes stay sealed until the game is over
+    res.json(turns.map(t => ({ turn: t.turn, timestamp: t.timestamp, orders: { [seat]: t.orders[seat] }, events: engine.eventsFor(seat, t.events), narrative: t.narrative })))
+    return
+  }
   res.json(turns)
 })
 
@@ -179,9 +206,15 @@ const SEATS = ['nato', 'russia', 'china']
 async function applySeats(raw: unknown): Promise<string | null> {
   if (raw !== undefined && (typeof raw !== 'object' || raw === null)) return 'seats must be an object'
   const pins: Record<string, ProviderSpec> = {}
+  let human: string | undefined
   for (const [seat, value] of Object.entries((raw ?? {}) as Record<string, unknown>)) {
     if (!SEATS.includes(seat)) return `unknown seat "${seat}"`
     if (value === '' || value === null || value === undefined) continue
+    if (value === 'human') {
+      if (human) return 'only one seat can be played by a person'
+      human = seat
+      continue
+    }
     if (typeof value !== 'string' || value.length > 120) return `seat ${seat}: expected "provider" or "provider:model"`
     try {
       pins[seat] = parseProviderSpec(value)
@@ -194,7 +227,8 @@ async function applySeats(raw: unknown): Promise<string | null> {
     }
   }
   setRoleProviders(pins)
-  engine.seats = Object.fromEntries(SEATS.map(seat => [seat, seatFor(seat)]))
+  engine.human = human
+  engine.seats = Object.fromEntries(SEATS.map(seat => [seat, seat === human ? { provider: 'human', model: 'you' } : seatFor(seat)]))
   return null
 }
 
@@ -202,6 +236,59 @@ async function applySeats(raw: unknown): Promise<string | null> {
 app.get('/api/providers', (_req, res) => {
   res.json({ vendors: listVendors(), seats: Object.fromEntries(SEATS.map(seat => [seat, seatFor(seat)])) })
 })
+
+// What a game with these seats would cost: ?nato=...&russia=...&china=...&turns=20 (an empty seat uses the server's configuration)
+app.get('/api/estimate', (req, res) => {
+  const turns = Math.min(MAX_TURNS, Math.max(MIN_TURNS, Math.round(Number(req.query.turns)) || 20))
+  try {
+    const seats = Object.fromEntries([...SEATS, 'narrator'].map(seat => {
+      const v = req.query[seat]
+      if (v === 'human') return [seat, { provider: 'human', model: 'you' }]
+      const now = seatFor(seat)
+      if (typeof v !== 'string' || !v) return [seat, now]
+      const spec = parseProviderSpec(v)
+      return [seat, { provider: spec.provider, model: spec.model ?? listVendors().find(x => x.provider === spec.provider)?.model ?? '' }]
+    }))
+    res.json(estimateGame(seats, turns))
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : String(err) })
+  }
+})
+
+// The turn waiting for the person playing: their briefing, and every order they could give
+app.get('/api/briefing', (_req, res) => {
+  const b = engine.humanBriefing()
+  res.json(b ? { waiting: true, seat: b.seat, turn: b.turn, briefing: JSON.parse(b.briefing), actions: ACTIONS } : { waiting: false })
+})
+
+// Hand in that person's orders. An empty list passes the turn.
+app.post('/api/orders', (req, res) => {
+  const orders = parseHumanOrders(req.body?.orders)
+  if (typeof orders === 'string') {
+    res.status(400).json({ error: orders })
+    return
+  }
+  if (!engine.submitOrders(Number(req.body?.turn), orders)) {
+    res.status(409).json({ error: 'that turn is not waiting for orders' })
+    return
+  }
+  res.json({ status: 'received' })
+})
+
+const MIN_TURNS = 5
+const MAX_TURNS = 40
+
+/** Length, dice and wildcards for the next game. Anything left out goes back to its default. Returns an error message or null. */
+function applyRules(body: Record<string, unknown> | undefined): string | null {
+  const { maxTurns, seed: typed, wildcards } = body ?? {}
+  if (maxTurns !== undefined && (!Number.isInteger(maxTurns) || (maxTurns as number) < MIN_TURNS || (maxTurns as number) > MAX_TURNS)) return `maxTurns must be a whole number from ${MIN_TURNS} to ${MAX_TURNS}`
+  if (typed !== undefined && (typeof typed !== 'string' || typed.length > 80)) return 'seed must be text of up to 80 characters'
+  if (wildcards !== undefined && typeof wildcards !== 'boolean') return 'wildcards must be true or false'
+  engine.maxTurns = maxTurns as number | undefined
+  engine.fixedSeed = (typed ? parseSeed(typed) : undefined) ?? seed
+  engine.wildcards = wildcards ?? envWildcards
+  return null
+}
 
 // Start game
 app.post('/api/start', async (req, res) => {
@@ -215,7 +302,7 @@ app.post('/api/start', async (req, res) => {
     if (!engine.running) engine.scenario = requested
   }
   if (!engine.running) {
-    const error = await applySeats(req.body?.seats)
+    const error = applyRules(req.body) ?? (await applySeats(req.body?.seats))
     if (error) {
       res.status(400).json({ error })
       return
@@ -242,7 +329,7 @@ app.post('/api/resume', (_req, res) => {
 // Play exactly one turn, then stay paused. Starts a new game if none is running.
 app.post('/api/step', async (req, res) => {
   if (!engine.running && !engine.turnExecuting) {
-    const error = await applySeats(req.body?.seats)
+    const error = applyRules(req.body) ?? await applySeats(req.body?.seats)
     if (error) {
       res.status(400).json({ error })
       return
@@ -295,6 +382,9 @@ app.listen(PORT, HOST, () => {
   console.log('  GET  /api/state  - Current game state')
   console.log('  GET  /api/chat   - Chat log')
   console.log('  GET  /api/turns  - Turn history')
+  console.log('  GET  /api/estimate - Rough cost of a game')
+  console.log('  GET  /api/briefing - Your briefing, when a turn waits for you')
+  console.log('  POST /api/orders - Your orders for that turn')
   console.log('  POST /api/start  - Start game')
   console.log('  POST /api/pause  - Pause between turns')
   console.log('  POST /api/resume - Resume a paused game')

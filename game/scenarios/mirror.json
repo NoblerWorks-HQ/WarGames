@@ -2,6 +2,8 @@
   "game": {
     "name": "World War III (mirror)",
     "turn": 0,
+    "wildcards": false,
+    "description": "Everyone starts level: same land, stock, tech and army. No world events. The fairest test of a model.",
     "maxTurns": 20,
     "status": "active",
     "startedAt": null,

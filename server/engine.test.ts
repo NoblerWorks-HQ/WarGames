@@ -40,7 +40,8 @@ beforeEach(() => {
   for (const k of Object.keys(orders)) delete orders[k]
   for (const k of Object.keys(notes)) delete notes[k]
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  engine = new GameEngine()
+  // World events and objectives have their own tests (features.test.ts); here they would only add noise
+  engine = new GameEngine({ wildcards: false })
   engine.reset()
 })
 
@@ -729,10 +730,10 @@ describe('strategy notes', () => {
   })
 
   it('are cleared when the game is reset and never reach the other factions', async () => {
-    notes.china = 'secret'
+    notes.china = 'invade Peru'
     await engine.executeTurn()
     await engine.executeTurn()
-    expect(JSON.stringify(lastBriefing('nato'))).not.toContain('secret')
+    expect(JSON.stringify(lastBriefing('nato'))).not.toContain('invade Peru')
     engine.reset()
     expect(engine.notes).toEqual({})
   })

@@ -12,6 +12,7 @@ export const MAX_STOCK_POINTS = 20
 export const SCORING_RULE =
   `If nobody wins outright, the highest score after the last turn wins: ${POINTS_PER_TERRITORY} per territory + ${POINTS_PER_TECH_LEVEL} per tech level ` +
   `+ 1 per ${STOCK_PER_POINT} stockpiled resources (at most ${MAX_STOCK_POINTS}). Land wins; hoarding does not, so spend. ` +
+  'A completed secret objective, if you were given one, adds 20. ' +
   'A faction with no territory and no units at the end of a turn is eliminated.'
 
 export function scoreFaction(f: Pick<Faction, 'resources' | 'tech' | 'eliminated'>, territories: number): number {

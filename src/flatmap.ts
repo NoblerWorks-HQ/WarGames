@@ -1,5 +1,6 @@
 import * as L from 'leaflet'
-import type { GameState, GameEvent } from './types.js'
+import type { GameState, GameEvent, Territory } from './types.js'
+import { escapeHtml } from './html.js'
 import type { EffectHost, LocalEffect, NukeBlast } from './effects/types.js'
 import { spawnCaptureImpact, spawnCombatImpact, spawnNukeBlast } from './effects/impacts.js'
 import { spawnLocalEffect } from './effects/local.js'
@@ -27,6 +28,20 @@ interface AnimatedArc {
   factionColor?: string
 }
 
+/** Contaminated land: sickly green and dashed, whoever holds it. */
+const FALLOUT_COLOR = '#a4d63a'
+
+function tooltipHtml(territory: Territory, state: GameState, unitCount: number): string {
+  const lines = [
+    territory.owner ? `Owner: ${state.factions[territory.owner]?.name || territory.owner}` : 'Neutral',
+    `Terrain: ${territory.terrain}`,
+    `Units: ${unitCount}${territory.fortified ? ' (Fortified)' : ''}`,
+    ...(territory.mercenaries ? [`Mercenaries: ${territory.mercenaries}`] : []),
+    ...(territory.fallout ? [territory.fallout.until ? `Fallout: yields nothing until turn ${territory.fallout.until}` : 'Fallout: yields nothing'] : []),
+  ]
+  return `<div class="territory-tooltip"><strong>${escapeHtml(territory.name)}</strong><br/>${lines.map(escapeHtml).join('<br/>')}</div>`
+}
+
 export class FlatMap {
   private map: L.Map
   private geojsonData: CountryGeoJSON | null = null
@@ -34,6 +49,7 @@ export class FlatMap {
   private territoryMarkers: Map<string, L.CircleMarker> = new Map()
   private territoryLabels: Map<string, L.Marker> = new Map()
   private unitMarkers: Map<string, L.Marker> = new Map()
+  private falloutMarkers: Map<string, L.Marker> = new Map()
   private arcLayer: L.LayerGroup
   private activeArcs: AnimatedArc[] = []
   private activeBlasts: NukeBlast[] = []
@@ -281,6 +297,8 @@ export class FlatMap {
     this.territoryLabels.clear()
     this.unitMarkers.forEach(marker => this.map.removeLayer(marker))
     this.unitMarkers.clear()
+    this.falloutMarkers.forEach(marker => this.map.removeLayer(marker))
+    this.falloutMarkers.clear()
 
     // Reset state
     this.lastTurn = -1
@@ -411,6 +429,11 @@ export class FlatMap {
     return this.activeArcs.length > 0 || this.activeBlasts.length > 0 || this.activeEffects.length > 0 || this.pendingImpacts > 0
   }
 
+  /** The country shapes, for drawing clips. */
+  countries(): CountryGeoJSON | null {
+    return this.geojsonData
+  }
+
   hasActiveAnimations(): boolean {
     return this.isAnimating()
   }
@@ -452,7 +475,11 @@ export class FlatMap {
         fillOpacity: owner ? 0.35 : 0.22,
         color: owner ? color : '#6a6a6a',
         weight: owner ? 1.5 : 0.6,
-        opacity: owner ? 0.8 : 0.6
+        opacity: owner ? 0.8 : 0.6,
+        dashArray: ''
+      }
+      if (state.map.territories[territoryId].fallout) {
+        Object.assign(newStyle, { fillColor: FALLOUT_COLOR, fillOpacity: 0.3, color: FALLOUT_COLOR, weight: 1.5, opacity: 0.9, dashArray: '5 4' })
       }
 
       const existing = this.countryLayers.get(countryName)
@@ -486,15 +513,7 @@ export class FlatMap {
         const units = unitMap[tId]
         const unitCount = units ? units.reduce((sum, u) => sum + u.count, 0) : 0
         existingMarker.unbindTooltip()
-        existingMarker.bindTooltip(`
-          <div class="territory-tooltip">
-            <strong>${territory.name}</strong><br/>
-            ${territory.owner ? `Owner: ${state.factions[territory.owner]?.name || territory.owner}` : 'Neutral'}<br/>
-            Terrain: ${territory.terrain}<br/>
-            Units: ${unitCount}${territory.fortified ? ' (Fortified)' : ''}
-            ${territory.mercenaries ? `<br/>Mercenaries: ${territory.mercenaries}` : ''}
-          </div>
-        `, { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
+        existingMarker.bindTooltip(tooltipHtml(territory, state, unitCount), { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
 
         // Update fortification indicator
         const existingFort = this.territoryMarkers.get(`${tId}-fort`)
@@ -525,15 +544,7 @@ export class FlatMap {
 
         const units = unitMap[tId]
         const unitCount = units ? units.reduce((sum, u) => sum + u.count, 0) : 0
-        marker.bindTooltip(`
-          <div class="territory-tooltip">
-            <strong>${territory.name}</strong><br/>
-            ${territory.owner ? `Owner: ${state.factions[territory.owner]?.name || territory.owner}` : 'Neutral'}<br/>
-            Terrain: ${territory.terrain}<br/>
-            Units: ${unitCount}${territory.fortified ? ' (Fortified)' : ''}
-            ${territory.mercenaries ? `<br/>Mercenaries: ${territory.mercenaries}` : ''}
-          </div>
-        `, { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
+        marker.bindTooltip(tooltipHtml(territory, state, unitCount), { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
 
         // Territory name label (only created once)
         const label = L.marker([territory.lat + 3, territory.lng], {
@@ -547,6 +558,18 @@ export class FlatMap {
         this.territoryLabels.set(tId, label)
 
         this.territoryMarkers.set(tId, marker)
+      }
+    }
+
+    // Fallout signs, beside the dot
+    for (const [tId, territory] of Object.entries(state.map.territories)) {
+      const sign = this.falloutMarkers.get(tId)
+      if (territory.fallout && !sign) {
+        const icon = L.divIcon({ className: 'fallout-sign', html: '&#9762;', iconSize: [20, 20], iconAnchor: [-5, 10] })
+        this.falloutMarkers.set(tId, L.marker([territory.lat, territory.lng], { icon, interactive: false }).addTo(this.map))
+      } else if (!territory.fallout && sign) {
+        this.map.removeLayer(sign)
+        this.falloutMarkers.delete(tId)
       }
     }
 

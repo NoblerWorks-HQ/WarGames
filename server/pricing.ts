@@ -42,3 +42,40 @@ export function estimateCost(
   if (!price || inputTokens === undefined || outputTokens === undefined) return null
   return (inputTokens * price.inputPerM + outputTokens * price.outputPerM) / 1_000_000
 }
+
+/**
+ * Tokens one call uses, for estimating a game before it starts. Averaged from the recorded games in
+ * demo-games/ and rounded, less the Claude Code CLI's own prompt (about 3,500 tokens a call).
+ */
+export const TYPICAL_CALL = {
+  seat: { input: 6500, output: 1000 },
+  narrator: { input: 1000, output: 200 },
+}
+
+export interface GameEstimate {
+  calls: number
+  /** Rough USD for the priced seats. */
+  usd: number
+  /** Seats whose model has no known price; the total leaves them out. */
+  unpriced: string[]
+  /** Seats that play on a subscription, not per token. */
+  subscription: string[]
+}
+
+/** What a full-length game would cost. `seats` includes the narrator; a person's seat costs nothing. */
+export function estimateGame(seats: Record<string, { provider: string; model: string }>, turns: number, env: NodeJS.ProcessEnv = process.env): GameEstimate {
+  const out: GameEstimate = { calls: 0, usd: 0, unpriced: [], subscription: [] }
+  for (const [seat, { provider, model }] of Object.entries(seats)) {
+    if (provider === 'human') continue
+    out.calls += turns
+    if (provider === 'claude-code') {
+      out.subscription.push(seat)
+      continue
+    }
+    const t = seat === 'narrator' ? TYPICAL_CALL.narrator : TYPICAL_CALL.seat
+    const perCall = estimateCost(provider, model, t.input, t.output, env)
+    if (perCall === null) out.unpriced.push(seat)
+    else out.usd += perCall * turns
+  }
+  return out
+}

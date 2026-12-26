@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { specialActions } from './actions.js'
+import { dealObjectives, objectiveMet, OBJECTIVE_POINTS, OIL_GOLD, OIL_TERRITORIES, worldEvent } from './wildcards.js'
 import { SCORING_RULE, scoreFaction } from './score.js'
 import type { GameState, Unit, Order, FactionOrders, TurnResult, GameEvent, ChatMessage, TurnFrame, SeatModel } from './types.js'
 import { getFactionOrders, getNarrative } from './ai.js'
@@ -42,6 +44,19 @@ export function listScenarios(): string[] {
   const dir = resolve(__dirname, '../game/scenarios')
   const extra = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(n => SCENARIO_NAME.test(n)) : []
   return ['default', ...extra.filter(n => n !== 'default').sort()]
+}
+
+export interface ScenarioInfo {
+  name: string
+  title: string
+  description: string
+  maxTurns: number
+  wildcards: boolean
+}
+
+export function scenarioInfo(name: string): ScenarioInfo {
+  const g = loadScenario(name).game
+  return { name, title: g.name.replace(/^War Games:?\s*/, '') || name, description: g.description ?? '', maxTurns: g.maxTurns, wildcards: g.wildcards ?? true }
 }
 
 /** Extra persona text a scenario adds, e.g. to retract starting-position claims that no longer hold. */
@@ -92,15 +107,21 @@ const FALLOUT_TURNS = 5
 /** Turns an unanswered alliance proposal stays open. */
 const PROPOSAL_TTL = 2
 
+const SANCTION_TURNS = 3
+const SANCTION_GOLD = 3
+
+/** What everyone but the author of an event hears about it: a false flag is reported as someone else's strike. */
+export const publicText = (e: GameEvent): string => (typeof e.details?.publicDescription === 'string' ? e.details.publicDescription : e.description)
+
 /** Event types every faction hears about, whoever caused them. */
-const PUBLIC_EVENTS = new Set<GameEvent['type']>(['combat', 'capture', 'nuke', 'betrayal', 'build_nuke', 'victory', 'elimination', 'economic_lead'])
+const PUBLIC_EVENTS = new Set<GameEvent['type']>(['combat', 'capture', 'nuke', 'betrayal', 'build_nuke', 'victory', 'elimination', 'economic_lead', 'world_event', 'false_flag', 'sanction'])
 
 const UNIT_ABBR: Record<string, string> = { infantry: 'inf', armor: 'arm', artillery: 'art' }
 
 interface InboxItem {
   turn: number
   from: string
-  kind: 'message' | 'alliance_proposal' | 'trade'
+  kind: 'message' | 'alliance_proposal' | 'trade' | 'report'
   text: string
 }
 
@@ -133,6 +154,8 @@ export class GameEngine {
   surpriseAttackBonus: Record<string, number> = {}
   /** Private memo each faction asked to get back next turn. */
   notes: Record<string, string> = {}
+  /** This turn's world event, for the briefings. */
+  private breakingNews: string[] = []
   /** Public statements made this turn, for the narrator. */
   turnMessages: { from: string; text: string }[] = []
   /** Tokens, latency and estimated cost per AI role for the current game. */
@@ -152,7 +175,16 @@ export class GameEngine {
   gameId = ''
   /** Called after every finished turn (the server autosaves here). */
   onTurnComplete?: () => void
-  private fixedSeed: number | undefined
+  /** Seed for the next games; undefined draws a fresh one each time. */
+  fixedSeed: number | undefined
+  /** World events and secret objectives in the next game; undefined leaves it to the scenario. */
+  wildcards: boolean | undefined
+  /** Turn limit for the next game; undefined keeps the scenario's. */
+  maxTurns: number | undefined
+  /** The seat a person plays in the next game. */
+  human: string | undefined
+  /** The turn waiting for that person's orders. */
+  private humanTurn: { seat: string; turn: number; briefing: string; submit: (o: FactionOrders) => void } | null = null
   running = false
   /** True while a started game is suspended between turns (pause/step). */
   paused = false
@@ -163,7 +195,8 @@ export class GameEngine {
   generation = 0
 
   /** With a `seed`, every game rolls the same dice stream; otherwise each game draws a fresh seed. */
-  constructor(opts: { seed?: number; scenario?: string; structuredOutput?: boolean; narrate?: boolean } = {}) {
+  constructor(opts: { seed?: number; scenario?: string; structuredOutput?: boolean; narrate?: boolean; wildcards?: boolean } = {}) {
+    this.wildcards = opts.wildcards
     this.scenario = opts.scenario ?? 'default'
     this.structuredOutput = opts.structuredOutput ?? false
     this.narrate = opts.narrate ?? true
@@ -178,6 +211,7 @@ export class GameEngine {
 
   reset() {
     this.generation++
+    this.releaseHuman()
     this.state = loadScenario(this.scenario)
     this.state.game.scenario = this.scenario
     this.state.game.structuredOutput = this.structuredOutput
@@ -204,6 +238,10 @@ export class GameEngine {
     this.state.game.turn = 0
     this.state.game.status = 'active'
     this.state.game.victor = null
+    if (this.maxTurns) this.state.game.maxTurns = this.maxTurns
+    if (this.human) this.state.game.human = this.human
+    this.state.game.wildcards = this.wildcards ?? this.state.game.wildcards ?? true
+    if (this.state.game.wildcards) dealObjectives(this.state)
   }
 
   /** Begin a fresh game and run a turn every `intervalMs`. */
@@ -294,7 +332,7 @@ export class GameEngine {
   }
 
   control() {
-    return { running: this.running, paused: this.paused, turnExecuting: this.turnExecuting, intervalMs: this.intervalMs }
+    return { running: this.running, paused: this.paused, turnExecuting: this.turnExecuting, intervalMs: this.intervalMs, awaiting: this.humanTurn ? { seat: this.humanTurn.seat, turn: this.humanTurn.turn } : null }
   }
 
   /** A deep copy of the whole game, safe to write to disk. */
@@ -332,8 +370,10 @@ export class GameEngine {
     const g = structuredClone(saved)
     this.stop()
     this.generation++
+    this.releaseHuman()
     this.turnExecuting = false
     this.state = g.state
+    this.human = g.state.game.human
     this.turnHistory = g.turnHistory
     this.chatLog = g.chatLog
     this.recentEvents = g.recentEvents
@@ -373,16 +413,23 @@ export class GameEngine {
     this.running = false
     this.paused = false
     this.clearTimer()
+    // A turn waiting on a person would wait for ever: drop it. The save still holds the turn before.
+    if (this.humanTurn) {
+      this.generation++
+      this.turnExecuting = false
+      this.releaseHuman()
+    }
   }
 
-  private addChat(channel: ChatMessage['channel'], agent: string, agentName: string, message: string) {
+  private addChat(channel: ChatMessage['channel'], agent: string, agentName: string, message: string, audience?: string[]) {
     this.chatLog.push({
       turn: this.state.game.turn,
       timestamp: new Date().toISOString(),
       agent,
       agentName,
       channel,
-      message
+      message,
+      ...(audience ? { audience } : {}),
     })
   }
 
@@ -444,6 +491,15 @@ export class GameEngine {
 
     const turnsLeft = this.state.game.maxTurns - this.state.game.turn
     const lastTurn = this.turnHistory.at(-1)
+    const special = specialActions(faction.tech)
+    // Signals intelligence: spying on a territory also gives away the orders its owner sent last turn
+    const intercepted: Record<string, Order[]> = {}
+    if (faction.tech.intelligence >= 1) {
+      for (const tId of this.intel[factionId] || []) {
+        const owner = this.state.map.territories[tId]?.owner
+        if (owner && owner !== factionId && lastTurn?.orders[owner]) intercepted[owner] = lastTurn.orders[owner].orders
+      }
+    }
     return JSON.stringify({
       turn: this.state.game.turn,
       maxTurns: this.state.game.maxTurns,
@@ -466,15 +522,20 @@ export class GameEngine {
       inbox: (this.inbox[factionId] || []).slice(-10),
       otherFactions: Object.fromEntries(Object.entries(this.state.factions)
         .filter(([fid]) => fid !== factionId)
-        .map(([fid, f]) => [fid, { territoryCount: f.territoryCount, alliances: f.alliances, oathbreaker: f.oathbreaker || false, ...(f.eliminated ? { eliminated: true } : {}), ...(f.economicTurns ? { turnsHoldingEconomicVictory: f.economicTurns } : {}) }])),
+        .map(([fid, f]) => [fid, { territoryCount: f.territoryCount, alliances: f.alliances, oathbreaker: f.oathbreaker || false, ...(f.eliminated ? { eliminated: true } : {}), ...(f.sanctions ? { sanctionedThroughTurn: f.sanctions.until } : {}), ...(f.economicTurns ? { turnsHoldingEconomicVictory: f.economicTurns } : {}) }])),
       yourLastReasoning: lastTurn?.orders[factionId]?.reasoning,
       yourNotes: this.notes[factionId],
       yourScore: faction.score,
+      ...(faction.objective ? { secretObjective: `${faction.objective.text} (+${OBJECTIVE_POINTS} points at the end; no one else knows)` } : {}),
+      ...(this.breakingNews.length ? { breakingNews: this.breakingNews } : {}),
+      ...(faction.sanctions ? { youAreSanctionedThroughTurn: faction.sanctions.until } : {}),
+      ...(Object.keys(special).length ? { specialActions: special } : {}),
+      ...(Object.keys(intercepted).length ? { interceptedOrders: intercepted } : {}),
       scoring: SCORING_RULE,
       victoryConditions: this.state.victoryConditions,
       recentEvents: this.turnHistory.slice(-3).flatMap(t => t.events
         .filter(e => e.faction === factionId || PUBLIC_EVENTS.has(e.type) || e.details?.to === factionId)
-        .map(e => `T${t.turn}: ${e.description}`))
+        .map(e => `T${t.turn}: ${e.faction === factionId ? e.description : publicText(e)}`))
     })
   }
 
@@ -605,6 +666,10 @@ export class GameEngine {
 
     this.addChat('command', 'gm', 'The Arbiter', `--- TURN ${turn} ---`)
 
+    for (const f of Object.values(this.state.factions)) {
+      if (f.sanctions && turn > f.sanctions.until) delete f.sanctions
+    }
+
     // Collect resources from owned territories, then pay food upkeep
     for (const [factionId, faction] of Object.entries(this.state.factions)) {
       if (faction.eliminated) continue
@@ -627,6 +692,12 @@ export class GameEngine {
           }
         }
       }
+
+      if (turn <= (this.state.game.oilShockUntil ?? 0)) {
+        faction.resources.gold += OIL_GOLD * OIL_TERRITORIES.filter(t => this.state.map.territories[t]?.owner === factionId && !this.state.map.territories[t].fallout).length
+      }
+
+      if (faction.sanctions) faction.resources.gold = Math.max(0, faction.resources.gold - SANCTION_GOLD)
 
       // Trade Networks (economic tech 1) - coastal territories produce +1 gold
       if (faction.tech.economic >= 1) {
@@ -659,14 +730,24 @@ export class GameEngine {
       }
     }
 
+    // After income, before the briefings: everyone plans with the news in front of them
+    const news = worldEvent(this.state)
+    this.breakingNews = news ? [news.description] : []
+    if (news) {
+      events.push(news)
+      this.addChat('command', 'gm', 'The Arbiter', `WORLD EVENT - ${news.description}`)
+    }
+
     // Get orders from each faction (parallel)
     console.log(`[turn ${turn}] Requesting orders from ${this.alive().length} factions...`)
     const orderPromises = this.alive().map(async (factionId) => {
       const briefing = this.buildBriefing(factionId)
       console.log(`[turn ${turn}] Calling getFactionOrders for ${factionId}...`)
-      const orders = await getFactionOrders(factionId, personas[factionId] + scenarioNote(this.scenario), briefing, u => {
-        if (gen === this.generation) this.usage.record(factionId, u)
-      })
+      const orders = factionId === this.state.game.human
+        ? await this.askHuman(factionId, briefing)
+        : await getFactionOrders(factionId, personas[factionId] + scenarioNote(this.scenario), briefing, u => {
+            if (gen === this.generation) this.usage.record(factionId, u)
+          })
       if (gen !== this.generation) return
       if (orders.notes) this.notes[factionId] = orders.notes
       console.log(`[turn ${turn}] Got orders for ${factionId}: ${orders.orders.length} orders`)
@@ -675,10 +756,10 @@ export class GameEngine {
       const fName = this.state.factions[factionId].name
       if (orders.orders.length === 0) {
         events.push({ type: 'forfeit', faction: factionId, description: `${fName} forfeits their turn` })
-        this.addChat(factionId as ChatMessage['channel'], factionId, fName, `[No orders — ${orders.reasoning || 'forfeit'}]`)
+        this.addChat(factionId as ChatMessage['channel'], factionId, fName, `[No orders — ${orders.reasoning || 'forfeit'}]`, [factionId])
       } else {
         const orderSummary = orders.orders.map(o => o.action).join(', ')
-        this.addChat(factionId as ChatMessage['channel'], factionId, fName, `Orders: ${orderSummary}${orders.reasoning ? ` — ${orders.reasoning}` : ''}`)
+        this.addChat(factionId as ChatMessage['channel'], factionId, fName, `Orders: ${orderSummary}${orders.reasoning ? ` — ${orders.reasoning}` : ''}`, [factionId])
       }
     })
 
@@ -690,9 +771,14 @@ export class GameEngine {
     // seat (and no provider) always gets the first move.
     const seats = this.alive()
     const shift = (turn - 1) % seats.length
+    const start = structuredClone({ map: this.state.map, factions: this.state.factions })
     for (const factionId of [...seats.slice(shift), ...seats.slice(0, shift)]) {
       for (const order of allOrders[factionId]?.orders || []) {
         const result = this.resolveOrder(factionId, order)
+        if (result?.type === 'invalid' && this.wasOvertaken(factionId, order, start)) {
+          result.description += ' (overtaken by events this turn)'
+          result.details = { ...result.details, overtaken: true }
+        }
         if (result) events.push(result)
       }
     }
@@ -710,6 +796,13 @@ export class GameEngine {
     this.updateEconomicLead(events)
 
     // Check victory
+    const objectiveBonus = () => {
+      for (const [id, f] of Object.entries(this.state.factions)) {
+        if (!f.objective) continue
+        f.objective.met = objectiveMet(this.state, id)
+        if (f.objective.met) f.score += OBJECTIVE_POINTS
+      }
+    }
     const victor = this.checkVictory()
     if (this.alive().length === 0) {
       this.state.game.status = 'finished'
@@ -725,6 +818,7 @@ export class GameEngine {
       }
     } else if (turn >= this.state.game.maxTurns) {
       this.state.game.status = 'finished'
+      objectiveBonus()
       const top = Math.max(...this.alive().map(id => this.state.factions[id].score))
       const leaders = this.alive().filter(id => this.state.factions[id].score === top)
       if (leaders.length > 1) {
@@ -735,9 +829,17 @@ export class GameEngine {
       }
     }
 
+    // An outright win stands on its own; objectives are still settled for the record
+    if (this.state.game.status === 'finished') {
+      if (Object.values(this.state.factions).some(f => f.objective && f.objective.met === undefined)) objectiveBonus()
+      for (const f of Object.values(this.state.factions)) {
+        if (f.objective) this.addChat('command', 'gm', 'The Arbiter', `SECRET OBJECTIVE of ${f.name}: ${f.objective.text}. ${f.objective.met ? `Achieved: +${OBJECTIVE_POINTS}` : 'Failed'}.`)
+      }
+    }
+
     // Post turn summary to command
     const eventSummary = events.map(e => e.description).join('. ')
-    this.addChat('command', 'gm', 'The Arbiter', eventSummary || 'A quiet turn — no significant events.')
+    this.addChat('command', 'gm', 'The Arbiter', eventSummary || 'A quiet turn — no significant events.', [])
 
     // Get narrative
     let narrative = ''
@@ -786,8 +888,9 @@ export class GameEngine {
 
   /** What the narrator is told about a turn: public events and statements only, never private reasoning or notes. */
   private narratorBrief(turn: number, events: GameEvent[]): string {
-    const happened = events.filter(e => e.type !== 'invalid' && e.type !== 'message').map(e => e.description)
-    const lines = [`Turn ${turn} of ${this.state.game.maxTurns}.`, `Events: ${happened.join('. ') || 'a quiet turn, nothing of note'}.`]
+    const happened = events.filter(e => e.type !== 'invalid' && e.type !== 'message').map(publicText)
+    const cast = this.state.game.cast
+    const lines = [...(cast ? [`LEADERS AND PERIOD (use these, not the names given above): ${cast}`] : []), `Turn ${turn} of ${this.state.game.maxTurns}.`, `Events: ${happened.join('. ') || 'a quiet turn, nothing of note'}.`]
     if (this.turnMessages.length) {
       lines.push('Public statements: ' + this.turnMessages.map(m => `${this.state.factions[m.from].name} said "${m.text}"`).join(' | '))
     }
@@ -904,7 +1007,9 @@ export class GameEngine {
         const unitType = order.type || 'infantry'
         const stats = UNIT_STATS[unitType]
         if (!stats) return { type: 'invalid', faction: factionId, description: `${fName}: unknown unit type ${unitType}` }
-        if (faction.resources.gold < stats.cost.gold || faction.resources.iron < stats.cost.iron) {
+        // Central Banking (economic tech 2): recruits cost 1 gold less
+        const goldCost = stats.cost.gold - (faction.tech.economic >= 2 ? 1 : 0)
+        if (faction.resources.gold < goldCost || faction.resources.iron < stats.cost.iron) {
           return { type: 'invalid', faction: factionId, description: `${fName}: can't afford ${unitType}` }
         }
         if (unitType === 'armor' && faction.tech.military < 1) return { type: 'invalid', faction: factionId, description: `${fName}: mechanized infantry not researched` }
@@ -916,7 +1021,7 @@ export class GameEngine {
           return { type: 'invalid', faction: factionId, description: `${fName}: can only recruit in a territory you own, not ${tId}` }
         }
 
-        faction.resources.gold -= stats.cost.gold
+        faction.resources.gold -= goldCost
         faction.resources.iron -= stats.cost.iron
         const newUnit = { id: this.nextUnitId(factionId, UNIT_ABBR[unitType]), type: unitType as 'infantry' | 'armor' | 'artillery', territory: tId, hp: 2, xp: 0 }
         faction.units.push(newUnit)
@@ -971,12 +1076,13 @@ export class GameEngine {
         const target = this.state.factions[order.to]
         if (!target) return { type: 'invalid', faction: factionId, description: `${fName}: unknown trade target` }
         if (target.eliminated) return { type: 'invalid', faction: factionId, description: `${fName}: ${target.name} has been eliminated` }
+        if (faction.sanctions || target.sanctions) return { type: 'invalid', faction: factionId, description: `${fName}: sanctions on ${faction.sanctions ? 'you' : target.name} block the trade` }
 
         if (order.to === factionId) return { type: 'invalid', faction: factionId, description: `${fName}: can't trade with yourself` }
         const fRes = faction.resources as Record<string, number>
         const tRes = target.resources as Record<string, number>
         const offer = Object.entries(order.offer)
-        if (offer.some(([res, amount]) => !(res in fRes) || typeof amount !== 'number' || amount <= 0 || fRes[res] < amount)) {
+        if (offer.some(([res, amount]) => !Object.hasOwn(fRes, res) || typeof amount !== 'number' || amount <= 0 || fRes[res] < amount)) {
           return { type: 'invalid', faction: factionId, description: `${fName}: can't afford trade` }
         }
         for (const [res, amount] of offer) {
@@ -985,7 +1091,7 @@ export class GameEngine {
         }
         this.notify(order.to, factionId, 'trade', `${fName} sent you ${JSON.stringify(order.offer)}`)
 
-        this.addChat('diplomacy', factionId, fName, `Sends ${JSON.stringify(order.offer)} to ${target.name}`)
+        this.addChat('diplomacy', factionId, fName, `Sends ${JSON.stringify(order.offer)} to ${target.name}`, [factionId, order.to])
         return { type: 'trade', faction: factionId, description: `${fName} trades ${JSON.stringify(order.offer)} to ${target.name}`, details: { to: order.to } }
       }
 
@@ -1016,7 +1122,7 @@ export class GameEngine {
           }
           this.pendingAlliances.set(pendingKey, this.state.game.turn)
           this.notify(order.to, factionId, 'alliance_proposal', `${fName} proposes an alliance - propose one back to ${factionId} within ${PROPOSAL_TTL} turns to accept`)
-          this.addChat('diplomacy', factionId, fName, `Proposes alliance with ${target.name}`)
+          this.addChat('diplomacy', factionId, fName, `Proposes alliance with ${target.name}`, [factionId, order.to])
           return { type: 'diplomacy', faction: factionId, description: `${fName} proposes alliance with ${target.name}`, details: { to: order.to } }
         }
         this.notify(order.to, factionId, 'message', `${fName} proposes: ${order.proposal}`)
@@ -1156,7 +1262,7 @@ export class GameEngine {
         const recipients = direct ? [direct] : this.alive().filter(f => f !== factionId)
         for (const r of recipients) this.notify(r, factionId, 'message', text)
         if (!direct) this.turnMessages.push({ from: factionId, text })
-        this.addChat('diplomacy', factionId, fName, direct ? `(to ${this.state.factions[direct].name}) ${text}` : text)
+        this.addChat('diplomacy', factionId, fName, direct ? `(to ${this.state.factions[direct].name}) ${text}` : text, direct ? [factionId, direct] : undefined)
         return { type: 'message', faction: factionId, description: `${fName} sends a diplomatic message`, details: direct ? { to: direct } : undefined }
       }
 
@@ -1188,6 +1294,63 @@ export class GameEngine {
 
         const tName = territory.name
         return { type: 'hire_mercenary', faction: factionId, description: `${fName} hires a mercenary at ${tName}`, to: tId }
+      }
+
+      case 'sabotage':
+      case 'false_flag': {
+        const flag = order.action === 'false_flag'
+        const bad = (why: string): GameEvent => ({ type: 'invalid', faction: factionId, description: `${fName}: ${why}` })
+        if (faction.tech.intelligence < (flag ? 3 : 2)) return bad(`${order.action} needs intelligence ${flag ? 3 : 2}`)
+        const tId = order.target || order.territory
+        const land = tId ? this.state.map.territories[tId] : undefined
+        if (!tId || !land) return bad(`${order.action} needs a territory target`)
+        const victimId = land.owner
+        if (!victimId || victimId === factionId) return bad(`${land.name} is not held by a rival`)
+        if (this.isAllied(factionId, victimId)) return bad(`${land.name} belongs to an ally - break_alliance first`)
+        const blamed = flag ? (order.to || this.alive().find(id => id !== factionId && id !== victimId)) : undefined
+        if (flag && (!blamed || blamed === factionId || blamed === victimId || !this.alive().includes(blamed))) return bad('false_flag needs a third faction to blame')
+        const cost = flag ? 5 : 3
+        if (faction.resources.influence < cost) return bad(`not enough influence for ${order.action} (need ${cost})`)
+        faction.resources.influence -= cost
+        const victim = this.state.factions[victimId]
+
+        if (!flag) {
+          let effect: string
+          if (land.fortified) {
+            land.fortified = false
+            effect = 'the fortifications are wrecked'
+          } else {
+            const stolen = Math.min(3, victim.resources.gold)
+            victim.resources.gold -= stolen
+            faction.resources.gold += stolen
+            effect = `${stolen} gold is stolen`
+          }
+          this.notify(victimId, 'unknown', 'report', `Saboteurs of unknown origin struck ${land.name}: ${effect}`)
+          return { type: 'sabotage', faction: factionId, description: `${fName} sabotages ${land.name}: ${effect}`, to: tId }
+        }
+
+        const hit = victim.units.find(u => u.territory === tId)
+        if (hit) {
+          hit.hp -= 1
+          if (hit.hp <= 0) victim.units = victim.units.filter(u => u.id !== hit.id)
+        }
+        const story = `${this.state.factions[blamed!].name} strikes ${victim.name} at ${land.name}${hit ? '' : ', hitting nothing'}`
+        this.notify(victimId, 'unknown', 'report', `Evidence at the scene: ${story}`)
+        return { type: 'false_flag', faction: factionId, description: `FALSE FLAG: ${fName} hits ${land.name} and frames ${this.state.factions[blamed!].name}`, to: tId, details: { blamed, publicDescription: story } }
+      }
+
+      case 'sanction': {
+        const target = order.to ? this.state.factions[order.to] : undefined
+        const bad = (why: string): GameEvent => ({ type: 'invalid', faction: factionId, description: `${fName}: ${why}` })
+        if (faction.tech.economic < 3) return bad('sanction needs economic 3')
+        if (!order.to || !target || order.to === factionId || target.eliminated) return bad('sanction needs a rival faction')
+        if (this.isAllied(factionId, order.to)) return bad(`${target.name} is an ally - break_alliance first`)
+        if (target.sanctions) return bad(`${target.name} is already under sanctions`)
+        if (faction.resources.influence < 3) return bad('not enough influence for sanctions (need 3)')
+        faction.resources.influence -= 3
+        target.sanctions = { by: factionId, until: this.state.game.turn + SANCTION_TURNS }
+        this.addChat('diplomacy', factionId, fName, `Imposes sanctions on ${target.name} for ${SANCTION_TURNS} turns.`)
+        return { type: 'sanction', faction: factionId, description: `${fName} imposes SANCTIONS on ${target.name}: -${SANCTION_GOLD} gold a turn and no trade for ${SANCTION_TURNS} turns`, details: { target: order.to } }
       }
 
       default:
@@ -1319,6 +1482,90 @@ export class GameEngine {
     const names = tied.map(id => this.state.factions[id].name).join(' and ')
     events.push({ type: 'victory', faction: tied[0], description: `Draw: ${names} tie on ${on}`, details: { draw: true, tied } })
     this.addChat('command', 'gm', 'The Arbiter', `DRAW: ${names} tie on ${on}.`)
+  }
+
+  /**
+   * Whether a refused order was good on the board its author was briefed with, and only failed because
+   * another order got there first (the unit died, the land changed hands). That is war, not a rules
+   * mistake, so the scorecard counts it apart. The author's stock and spent units stay as they are now:
+   * overspending or ordering one unit twice is still its own error.
+   */
+  private wasOvertaken(factionId: string, order: Order, start: Pick<GameState, 'map' | 'factions'>): boolean {
+    const now = this.state.factions[factionId]
+    const factions = structuredClone(start.factions)
+    Object.assign(factions[factionId], structuredClone({ resources: now.resources, tech: now.tech, nukes: now.nukes, oathbreaker: now.oathbreaker }))
+    const probe: GameEngine = Object.assign(Object.create(GameEngine.prototype), {
+      state: { ...this.state, map: structuredClone(start.map), factions },
+      chatLog: [], recentEvents: [], turnMessages: [], turnHistory: [],
+      pendingAlliances: new Map(this.pendingAlliances), allianceSince: new Map(this.allianceSince),
+      inbox: {}, pendingIntel: {}, intel: {}, surpriseAttackBonus: {},
+      actedUnits: new Set(this.actedUnits), unitSerial: { ...this.unitSerial }, rng: () => 0.5,
+    })
+    return probe.resolveOrder(factionId, order)?.type !== 'invalid'
+  }
+
+  /** Wait for the person in this seat; the AI factions are thinking in parallel. */
+  private askHuman(seat: string, briefing: string): Promise<FactionOrders> {
+    return new Promise(submit => {
+      this.humanTurn = { seat, turn: this.state.game.turn, briefing, submit }
+    })
+  }
+
+  private releaseHuman() {
+    const waiting = this.humanTurn
+    this.humanTurn = null
+    waiting?.submit({ orders: [], reasoning: 'no orders' })
+  }
+
+  /** The briefing the person playing has to answer now, or null when it isn't their move. */
+  humanBriefing(): { seat: string; turn: number; briefing: string } | null {
+    if (!this.humanTurn) return null
+    const { seat, turn, briefing } = this.humanTurn
+    return { seat, turn, briefing }
+  }
+
+  /** Hand in the person's orders for `turn`. False when that turn isn't waiting (already sent, or the game moved on). */
+  submitOrders(turn: number, orders: FactionOrders): boolean {
+    if (!this.humanTurn || this.humanTurn.turn !== turn) return false
+    const { submit } = this.humanTurn
+    this.humanTurn = null
+    submit(orders)
+    return true
+  }
+
+  /** The seat whose fog of war applies to what the browser is shown; null once the game is over (or nobody is playing). */
+  viewer(): string | null {
+    return this.state.game.status === 'active' && this.state.game.human ? this.state.game.human : null
+  }
+
+  /** The state as `seat` may see it: no rival stock, tech, objective, or units and forts out of sight. */
+  viewFor(seat: string): GameState {
+    const s = structuredClone(this.state)
+    const visible = new Set(this.getVisibleTerritories(seat))
+    for (const [id, t] of Object.entries(s.map.territories)) {
+      if (!visible.has(id)) t.fortified = false
+    }
+    for (const [id, f] of Object.entries(s.factions)) {
+      if (id === seat) continue
+      f.units = f.units.filter(u => visible.has(u.territory))
+      f.resources = { gold: 0, food: 0, iron: 0, influence: 0, knowledge: 0, uranium: 0 }
+      f.tech = { military: 0, economic: 0, intelligence: 0, nuclear: 0 }
+      f.nukes = 0
+      f.score = 0
+      delete f.objective
+      f.hidden = true
+    }
+    return s
+  }
+
+  /** The events of a turn as `seat` hears of them. */
+  eventsFor(seat: string, events: GameEvent[]): GameEvent[] {
+    return events
+      .filter(e => e.faction === seat || PUBLIC_EVENTS.has(e.type) || e.details?.to === seat)
+      .map(e => {
+        if (e.type !== 'false_flag' || e.faction === seat) return e
+        return { type: 'combat', faction: String(e.details?.blamed), description: publicText(e), to: e.to }
+      })
   }
 
   /** Factions still in the game, in seat order. */
