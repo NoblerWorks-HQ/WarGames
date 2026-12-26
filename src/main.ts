@@ -3,6 +3,9 @@ import { WarRoom } from './warroom.js'
 import { STATIC_DEMO, installStaticApi, recapHref } from './static-demo.js'
 import type { GameState, ChatMessage, GameEvent, GameControl, UsageSnapshot, SaveSummary, Scorecard, TurnResult, SavedFile } from './types.js'
 import { escapeHtml } from './html.js'
+import { SetupScreen, type NewGame } from './setup.js'
+import { OrderPanel } from './orders.js'
+import { ClipMaker } from './clipmaker.js'
 import 'leaflet/dist/leaflet.css'
 import './style.css'
 
@@ -31,8 +34,31 @@ const EVENT_ICONS: Record<string, string> = {
   invalid: '\u26A0',
   message: '\uD83D\uDCE8',
   hire_mercenary: '\uD83D\uDCB5',
-  attrition: '\uD83C\uDF5E'
+  attrition: '\uD83C\uDF5E',
+  elimination: '\uD83D\uDC80',
+  economic_lead: '\uD83D\uDCC8',
+  world_event: '\uD83C\uDF0D',
+  sabotage: '\uD83D\uDCA3',
+  false_flag: '\uD83C\uDFAD',
+  sanction: '\uD83D\uDEAB'
 }
+
+const SEAT_NAMES: Record<string, string> = { nato: 'NATO', russia: 'Russia', china: 'China' }
+
+/** Short names for the side panels. */
+const PANEL_NAMES: Record<string, string> = { 'NATO / United States': 'USA / NATO', 'Russian Federation': 'Russia', "People's Republic of China": 'China' }
+
+/** More than this at once hides the map. */
+const MAX_TOASTS = 5
+
+/** Shown at the end of a game in the public demo only; a local copy carries no promotion. */
+const DEMO_CTA = `
+      <div class="demo-cta">
+        <div class="summary-section-title">BUILT BY NOBLER WORKS</div>
+        <p>We build AI agents, multi-agent simulations and real-time dashboards. Want one like this for your domain?</p>
+        <a class="btn btn-cta" href="https://noblerworks.com/contact/?service=ai-agents&amp;utm_source=wargames&amp;utm_medium=referral&amp;utm_campaign=replay-end">TALK TO US</a>
+        <a class="btn" href="https://github.com/NoblerWorks-HQ/WarGames" target="_blank" rel="noopener">RUN IT YOURSELF ON GITHUB</a>
+      </div>`
 
 class WarGamesApp {
   private map: FlatMap
@@ -44,9 +70,15 @@ class WarGamesApp {
   private startTime: number = 0
   private lastDisplayedTurn = 0
   private gameEndShown = false
+  /** Bumped to call off a game-over summary that is still waiting for animations. */
+  private summaryTicket = 0
+  private toastTimers: ReturnType<typeof setTimeout>[] = []
   private control: GameControl = { running: false, paused: false, turnExecuting: false, intervalMs: 15000 }
   private speedSynced = false
   private warRoom: WarRoom
+  private setup: SetupScreen
+  private orderPanel: OrderPanel
+  private clips: ClipMaker
   /** A saved game shown straight from its file, without loading it into the shared server game. */
   private local: SavedFile | null = null
   /** READ_ONLY server: viewing saved games only. */
@@ -59,20 +91,21 @@ class WarGamesApp {
     this.map = new FlatMap(container)
     this.warRoom = new WarRoom(document.getElementById('warroom-modal')!, document.getElementById('warroom-body')!, FACTION_COLORS, () => this.turns())
 
-    document.getElementById('btn-start')!.addEventListener('click', () => this.startGame())
+    document.getElementById('btn-start')!.addEventListener('click', () => void this.setup.open(this.speedMs()))
     document.getElementById('btn-pause')!.addEventListener('click', () => this.pauseGame())
     document.getElementById('btn-resume')!.addEventListener('click', () => this.resumeGame())
     document.getElementById('btn-step')!.addEventListener('click', () => this.stepGame())
     document.getElementById('btn-stop')!.addEventListener('click', () => this.stopGame())
     document.getElementById('btn-reset')!.addEventListener('click', () => this.resetGame())
-    const scenarioSelect = document.getElementById('scenario-select') as HTMLSelectElement
-    scenarioSelect.addEventListener('change', async () => {
-      await this.post('/api/reset', { scenario: scenarioSelect.value })
-      this.clearLocal()
-      await this.fetchState()
+    this.setup = new SetupScreen(document.getElementById('setup-modal')!, document.getElementById('setup-form') as HTMLFormElement, g => this.startGame(g))
+    this.orderPanel = new OrderPanel(document.getElementById('order-panel')!, SEAT_NAMES)
+    this.clips = new ClipMaker(document.getElementById('clip-modal')!, document.getElementById('clip-body')!, () => this.map.countries())
+    document.getElementById('replay-clip')!.addEventListener('click', () => {
+      const r = this.replay
+      if (!r) return
+      this.replayToggle(false)
+      this.clips.open(r.final, r.turns, r.at)
     })
-    void this.loadScenarios()
-    void this.loadProviders()
     const loadSelect = document.getElementById('load-select') as HTMLSelectElement
     loadSelect.addEventListener('mousedown', () => void this.refreshSaves())
     loadSelect.addEventListener('focus', () => void this.refreshSaves())
@@ -95,7 +128,7 @@ class WarGamesApp {
       if (e.target === lbModal) lbModal.classList.add('hidden')
     })
     document.getElementById('btn-warroom')!.addEventListener('click', () => {
-      if (this.state) this.warRoom.open(this.chatMessages, this.state)
+      if (this.state) this.warRoom.open(this.visibleChat(), this.state)
     })
 
     const speed = document.getElementById('speed') as HTMLInputElement
@@ -121,11 +154,15 @@ class WarGamesApp {
   private async checkReadOnly() {
     try {
       const { readOnly }: { readOnly: boolean } = await (await fetch('/api/config')).json()
-      if (!readOnly) return
+      if (!readOnly) {
+        const id = linkedGame()
+        if (id && !this.control.running) await this.loadGame(id)
+        return
+      }
       this.readOnly = true
       document.body.classList.add('read-only')
       const saves: SaveSummary[] = await (await fetch('/api/games')).json()
-      const pick = saves.find(g => g.status === 'finished') ?? saves[0]
+      const pick = saves.find(g => g.id === linkedGame()) ?? saves.find(g => g.status === 'finished') ?? saves[0]
       if (pick) await this.loadLocal(pick.id)
       // The published demo opens straight into the replay, playing, so a visitor sees the game unfold.
       if (STATIC_DEMO && pick) {
@@ -139,6 +176,8 @@ class WarGamesApp {
 
   /** Turns of the game on screen: from the saved file when viewing one locally, else from the server. */
   private async turns(): Promise<TurnResult[]> {
+    const r = this.replay
+    if (r) return r.turns.filter(t => t.turn <= r.at)
     if (this.local) return this.local.turnHistory
     return (await fetch('/api/turns')).json()
   }
@@ -213,19 +252,24 @@ class WarGamesApp {
     this.chatIndex = 0
     this.lastDisplayedTurn = 0
     this.gameEndShown = false
+    this.summaryTicket++
+    this.clearToasts()
     this.map.reset()
     this.warRoom.reset()
     document.getElementById('game-summary-modal')!.classList.add('hidden')
-    document.getElementById('capture-toasts')!.innerHTML = ''
     document.getElementById('elapsed')!.textContent = '0:00'
     this.renderChat()
   }
 
-  private async startGame() {
-    if (!this.control.running) this.clearLocal()
-    const res = await this.post('/api/start', { intervalMs: this.speedMs(), seats: this.seatChoices() })
-    if (!res.ok) return this.reportRefusal(res)
+  /** Start the game chosen on the setup screen; returns the server's refusal, or null. */
+  private async startGame(game: NewGame): Promise<string | null> {
+    const res = await this.post('/api/start', game).catch(() => null)
+    if (!res) return 'The game server is not answering.'
+    if (!res.ok) return (await res.json().catch(() => ({}))).error ?? `Refused (${res.status})`
+    this.clearLocal()
+    this.speedSynced = false
     await this.fetchState()
+    return null
   }
 
   private async pauseGame() {
@@ -241,7 +285,7 @@ class WarGamesApp {
   /** Play one turn and stay paused; starts a fresh game if none is running. */
   private async stepGame() {
     if (!this.control.running) this.clearLocal()
-    const res = await this.post('/api/step', this.control.running ? undefined : { seats: this.seatChoices() })
+    const res = await this.post('/api/step', undefined)
     if (res.ok) await this.fetchState()
     else if (res.status === 400) await this.reportRefusal(res)
   }
@@ -253,34 +297,6 @@ class WarGamesApp {
     await this.fetchState()
   }
 
-  /** Fill the seat pickers: configured vendors, each alone and with its default model. */
-  private async loadProviders() {
-    try {
-      const { vendors, seats }: { vendors: { provider: string; configured: boolean; model: string }[]; seats: Record<string, { provider: string; model: string }> } =
-        await (await fetch('/api/providers')).json()
-      const list = document.getElementById('seat-options')!
-      list.replaceChildren(...vendors.filter(v => v.configured).flatMap(v => [new Option(`${v.provider} (${v.model})`, v.provider), new Option('', `${v.provider}:${v.model}`)]))
-      const missing = vendors.filter(v => !v.configured).map(v => v.provider)
-      for (const fid of ['nato', 'russia', 'china']) {
-        const input = document.querySelector<HTMLInputElement>(`#faction-${fid} .seat-input`)!
-        input.placeholder = `${seats[fid].provider}:${seats[fid].model}`
-        if (missing.length) input.title += ` No API key for: ${missing.join(', ')}.`
-      }
-    } catch (err) {
-      console.error('Failed to list providers:', err)
-    }
-  }
-
-  /** Seat -> typed model, for the next game. Empty seats are left to the server. */
-  private seatChoices(): Record<string, string> {
-    const out: Record<string, string> = {}
-    for (const fid of ['nato', 'russia', 'china']) {
-      const v = document.querySelector<HTMLInputElement>(`#faction-${fid} .seat-input`)!.value.trim()
-      if (v) out[fid] = v
-    }
-    return out
-  }
-
   /** A start/step the server refused (e.g. a bad model name) is shown, not swallowed. */
   private async reportRefusal(res: Response) {
     if (res.ok) return
@@ -288,18 +304,6 @@ class WarGamesApp {
     const statusEl = document.getElementById('game-status')!
     statusEl.textContent = `NOT STARTED: ${body.error ?? res.status}`
     statusEl.style.color = '#e74c3c'
-  }
-
-  /** Scenario names come from the server; the picker only works between games. */
-  private async loadScenarios() {
-    try {
-      const { scenarios, current }: { scenarios: string[]; current: string } = await (await fetch('/api/scenarios')).json()
-      const select = document.getElementById('scenario-select') as HTMLSelectElement
-      select.replaceChildren(...scenarios.map(n => new Option(`Scenario: ${n}`, n)))
-      select.value = current
-    } catch (err) {
-      console.error('Failed to list scenarios:', err)
-    }
   }
 
   /** Fill the Load dropdown from the server's saved games (text nodes only: ids come from disk). */
@@ -328,7 +332,6 @@ class WarGamesApp {
     if (!res.ok) console.error('Load failed:', await res.text())
     await this.fetchState()
     await this.fetchChat()
-    void this.loadScenarios()
   }
 
   private async resetGame() {
@@ -363,9 +366,8 @@ class WarGamesApp {
     this.toggle('btn-pause', running && !paused)
     this.toggle('btn-resume', running && paused)
     this.toggle('btn-stop', running)
-    ;(document.getElementById('scenario-select') as HTMLSelectElement).disabled = running
-    document.querySelectorAll<HTMLInputElement>('.seat-input').forEach(i => (i.disabled = running || !!this.replay))
     ;(document.getElementById('btn-step') as HTMLButtonElement).disabled = turnExecuting
+    if (this.state) void this.orderPanel.sync(this.replay || this.local ? null : this.control.awaiting, this.state)
     if (!this.speedSynced) {
       this.speedSynced = true
       ;(document.getElementById('speed') as HTMLInputElement).value = String(Math.round(intervalMs / 1000))
@@ -381,6 +383,7 @@ class WarGamesApp {
   }
 
   private formatCost(usd: number, complete: boolean): string {
+    if (usd === 0 && !complete) return 'n/a' // nothing priced: a "at least $0" says less than nothing
     const text = usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`
     return complete ? text : `\u2265${text}`
   }
@@ -484,12 +487,16 @@ class WarGamesApp {
       if (!this.gameEndShown) {
         this.gameEndShown = true
         // Fetch all remaining chat, then wait for animations to finish before showing summary
+        const ticket = ++this.summaryTicket
         this.fetchChat().then(() => {
           const waitForEffects = () => {
+            if (ticket !== this.summaryTicket) return
             if (this.map.hasActiveAnimations()) {
               setTimeout(waitForEffects, 300)
             } else {
-              setTimeout(() => this.showGameSummary(), 2000)
+              setTimeout(() => {
+                if (ticket === this.summaryTicket) this.showGameSummary()
+              }, 2000)
             }
           }
           waitForEffects()
@@ -497,17 +504,18 @@ class WarGamesApp {
       }
     } else {
       const paused = this.control.running && this.control.paused
-      statusEl.textContent = this.replay ? 'REPLAY' : paused ? 'PAUSED' : this.state.game.status === 'active' ? 'ACTIVE' : 'WAITING'
+      statusEl.textContent = this.replay ? 'REPLAY' : this.control.awaiting ? 'YOUR MOVE' : paused ? 'PAUSED' : this.state.game.status === 'active' ? 'ACTIVE' : 'WAITING'
       statusEl.style.color = this.replay ? '#9aa0a6' : paused ? '#f39c12' : '#4caf50'
     }
 
     this.updateElapsed()
 
     // Show turn briefing overlay on new turn
-    if (this.state.game.turn > this.lastDisplayedTurn && this.state.game.turn > 0) {
-      this.lastDisplayedTurn = this.state.game.turn
+    const eventsTurn = this.state.recentEventsTurn ?? this.state.game.turn
+    if (eventsTurn > this.lastDisplayedTurn) {
+      this.lastDisplayedTurn = eventsTurn
       this.showTurnBriefing(this.state)
-      if (this.warRoom.isOpen) this.warRoom.refresh(this.chatMessages, this.state)
+      if (this.warRoom.isOpen) this.warRoom.refresh(this.visibleChat(), this.state)
     }
 
     // Update faction panels
@@ -515,23 +523,32 @@ class WarGamesApp {
       const panel = document.getElementById(`faction-${factionId}`)
       if (!panel) continue
 
+      // Scenarios can rename a faction (the Soviet Union in 1962)
+      panel.querySelector('.faction-name')!.textContent = PANEL_NAMES[faction.name] ?? faction.name
+      panel.classList.toggle('eliminated', !!faction.eliminated)
       const res = faction.resources
       const tech = faction.tech
 
+      // A rival's stock is a secret while you play against it
+      const show = (cls: string, value: number) => { panel.querySelector(cls)!.textContent = faction.hidden ? '?' : value.toLocaleString() }
       panel.querySelector('.f-territories')!.textContent = `${faction.territoryCount}`
-      panel.querySelector('.f-units')!.textContent = `${faction.units.length}`
-      panel.querySelector('.f-gold')!.textContent = `${res.gold}`
-      panel.querySelector('.f-food')!.textContent = `${res.food}`
-      panel.querySelector('.f-iron')!.textContent = `${res.iron}`
-      panel.querySelector('.f-influence')!.textContent = `${res.influence}`
-      panel.querySelector('.f-knowledge')!.textContent = `${res.knowledge}`
-      panel.querySelector('.f-score')!.textContent = `${faction.score}`
-      panel.querySelector('.f-uranium')!.textContent = `${res.uranium || 0}`
-      panel.querySelector('.f-nukes')!.textContent = (faction.nukes || 0).toLocaleString()
-      panel.querySelector('.f-tech-mil')!.textContent = `${tech.military}`
-      panel.querySelector('.f-tech-eco')!.textContent = `${tech.economic}`
-      panel.querySelector('.f-tech-int')!.textContent = `${tech.intelligence}`
-      panel.querySelector('.f-tech-nuc')!.textContent = `${tech.nuclear || 0}`
+      panel.querySelector('.f-units')!.textContent = faction.hidden ? `${faction.units.length} seen` : `${faction.units.length}`
+      show('.f-gold', res.gold)
+      show('.f-food', res.food)
+      show('.f-iron', res.iron)
+      show('.f-influence', res.influence)
+      show('.f-knowledge', res.knowledge)
+      show('.f-uranium', res.uranium || 0)
+      show('.f-score', faction.score)
+      show('.f-nukes', faction.nukes || 0)
+      show('.f-tech-mil', tech.military)
+      show('.f-tech-eco', tech.economic)
+      show('.f-tech-int', tech.intelligence)
+      show('.f-tech-nuc', tech.nuclear || 0)
+      const goal = panel.querySelector('.f-objective')!
+      const o = faction.objective
+      goal.classList.toggle('hidden', !o)
+      goal.textContent = o ? `Secret objective: ${o.text}${this.state.game.status === 'finished' ? (o.met ? ' - ACHIEVED' : ' - failed') : ''}` : ''
 
       const allyEl = panel.querySelector('.f-allies')!
       allyEl.textContent = faction.alliances.length > 0
@@ -545,11 +562,14 @@ class WarGamesApp {
 
     // Spawn toasts one-by-one with staggered timing
     const toastContainer = document.getElementById('capture-toasts')!
+    this.clearToasts()
+    const stagger = this.replay ? 250 : 500 // a replay turn lasts 3 seconds
     for (let i = 0; i < events.length; i++) {
       const evt = events[i]
       const icon = EVENT_ICONS[evt.type] || '\uD83C\uDFF4'
       const color = evt.faction ? (FACTION_COLORS[evt.faction] || '#888') : '#888'
-      setTimeout(() => {
+      this.toastTimers.push(setTimeout(() => {
+        while (toastContainer.childElementCount >= MAX_TOASTS) toastContainer.firstElementChild!.remove()
         const toast = document.createElement('div')
         toast.className = `capture-toast ${evt.type} ${evt.faction || ''}`
         toast.style.borderLeftColor = color
@@ -560,15 +580,30 @@ class WarGamesApp {
           toast.classList.add('exiting')
           setTimeout(() => toast.remove(), 400)
         }, 4000)
-      }, i * 500)
+      }, i * stagger))
     }
   }
 
+  /** Drop the last turn's toasts, including the ones still queued. */
+  private clearToasts() {
+    this.toastTimers.forEach(clearTimeout)
+    this.toastTimers = []
+    document.getElementById('capture-toasts')!.replaceChildren()
+  }
+
+  /** Messages to show: while replaying, nothing from after the turn on screen (it would give away the ending). */
+  private visibleChat(): ChatMessage[] {
+    const r = this.replay
+    if (!r) return this.chatMessages
+    return (this.local?.chatLog ?? this.chatMessages).filter(m => m.turn <= r.at)
+  }
+
   private renderChat() {
+    const chat = this.visibleChat()
     const feedEl = document.getElementById('intel-feed')!
 
     // All channels in one feed
-    const messages = this.chatMessages.filter(m =>
+    const messages = chat.filter(m =>
       m.channel === 'command' || m.channel === 'observer' || m.channel === 'diplomacy'
     )
 
@@ -580,14 +615,14 @@ class WarGamesApp {
       const sourceTag = isDiplo ? '<span class="feed-source diplo">DIPLO</span>' : isNews ? '<span class="feed-source news">NEWS</span>' : ''
       html += `<div class="chat-msg">${sourceTag}<span class="chat-agent" style="color:${color}">[${escapeHtml(msg.agentName)}]</span> <span class="chat-text">${renderMarkdown(msg.message)}</span></div>`
     }
-    if (this.warRoom.isOpen) this.warRoom.update(this.chatMessages)
+    if (this.warRoom.isOpen) this.warRoom.update(chat)
     feedEl.innerHTML = html || '<div class="chat-msg chat-empty">Awaiting intelligence...</div>'
     feedEl.scrollTop = feedEl.scrollHeight
 
     // Combined command feed in sidebar
     const combinedEl = document.getElementById('chat-combined')
     if (combinedEl) {
-      const factionMsgs = this.chatMessages.filter(m => m.channel === 'nato' || m.channel === 'russia' || m.channel === 'china')
+      const factionMsgs = chat.filter(m => m.channel === 'nato' || m.channel === 'russia' || m.channel === 'china')
       let combinedHtml = ''
       for (const msg of factionMsgs.slice(-30)) {
         const color = FACTION_COLORS[msg.agent] || '#888'
@@ -639,7 +674,7 @@ class WarGamesApp {
       <div class="summary-header">
         <div class="summary-title">GAME OVER</div>
         <div class="summary-victor" style="color:${victorColor}">${victor ? `${escapeHtml(victorName)} wins` : 'Draw'}</div>
-        <div class="summary-subtitle">Turn ${this.state.game.turn} / ${this.state.game.maxTurns}${this.state.game.seed !== undefined ? ` &middot; seed ${this.state.game.seed}` : ''}${this.state.game.scenario ? ` &middot; ${escapeHtml(this.state.game.scenario)}` : ''}${this.state.game.structuredOutput ? ' &middot; structured output' : ''}${this.state.usage?.total.calls ? ` &middot; ${this.formatCost(this.state.usage.total.costUsd, this.state.usage.total.costComplete)}` : ''}</div>
+        <div class="summary-subtitle">Turn ${this.state.game.turn} / ${this.state.game.maxTurns}${this.state.game.seed !== undefined ? ` &middot; seed ${this.state.game.seed}` : ''}${this.state.game.scenario ? ` &middot; ${escapeHtml(this.state.game.scenario)}` : ''}${this.state.game.structuredOutput ? ' &middot; structured output' : ''}${this.state.usage?.total.calls && (this.state.usage.total.costUsd > 0 || this.state.usage.total.costComplete) ? ` &middot; ${this.formatCost(this.state.usage.total.costUsd, this.state.usage.total.costComplete)}` : ''}</div>
       </div>
       <div class="summary-section">
         <div class="summary-section-title">FINAL STANDINGS</div>
@@ -648,7 +683,7 @@ class WarGamesApp {
       <div class="summary-section">
         <div class="summary-section-title">SCORECARD</div>
         <div id="summary-scorecard" style="color:var(--text-muted)">Loading...</div>
-      </div>
+      </div>${STATIC_DEMO ? DEMO_CTA : ''}
       <div class="summary-section">
         <div class="summary-section-title">KEY MOMENTS</div>
         <div class="summary-timeline">${timelineHtml || '<div style="color:var(--text-muted)">No recaps recorded.</div>'}</div>
@@ -656,6 +691,7 @@ class WarGamesApp {
       <div class="summary-actions">
         <button class="btn summary-btn-details" id="btn-replay">REPLAY</button>
         <a class="btn summary-btn-details" id="btn-recap" href="${recapHref(this.local?.id ?? null)}" download title="A single HTML page with the result, scorecard, control chart and bulletins">SHARE RECAP</a>
+        ${this.local ? '<button class="btn summary-btn-details" id="btn-copy-link">COPY LINK</button>' : ''}
         <button class="btn summary-btn-details" id="btn-full-details">FULL DETAILS</button>
         <button class="btn summary-btn-close" id="btn-close-summary">CLOSE</button>
       </div>
@@ -663,6 +699,16 @@ class WarGamesApp {
 
     // Wire up buttons
     document.getElementById('btn-replay')!.addEventListener('click', () => void this.startReplay())
+    document.getElementById('btn-copy-link')?.addEventListener('click', async e => {
+      const url = gameUrl(this.local!.id)
+      const button = e.currentTarget as HTMLButtonElement
+      try {
+        await navigator.clipboard.writeText(url)
+        button.textContent = 'COPIED'
+      } catch {
+        prompt('Link to this game:', url)
+      }
+    })
     document.getElementById('btn-full-details')!.addEventListener('click', () => {
       this.showFullDetails(body)
     })
@@ -694,7 +740,9 @@ class WarGamesApp {
         first.style.color = FACTION_COLORS[r.faction] ?? ''
         tr.insertCell().textContent = `${r.rank}${r.won ? ' (won)' : ''}`
         tr.insertCell().textContent = String(r.score)
-        tr.insertCell().textContent = r.validRate === null ? '-' : `${Math.round(r.validRate * 100)}% (${r.invalid} bad / ${r.orders})`
+        const valid = tr.insertCell()
+        valid.textContent = r.validRate === null ? '-' : `${Math.round(r.validRate * 100)}% (${r.invalid} bad / ${r.orders})`
+        if (r.overtaken) valid.title = `${r.overtaken} more were good when given but spoiled by what happened earlier in the turn; they don't count against it`
         tr.insertCell().textContent = r.avgLatencyMs === null ? '-' : `${(r.avgLatencyMs / 1000).toFixed(1)}s`
         tr.insertCell().textContent = r.calls ? this.formatCost(r.costUsd, r.costComplete) : '-'
       }
@@ -741,14 +789,16 @@ class WarGamesApp {
   /** Replay a finished game from its per-turn frames (saves from before frames existed can't). */
   private async startReplay() {
     if (!this.state || this.state.game.status !== 'finished') return
-    const turns = await this.turns()
-    const playable = turns.filter(t => t.frame)
+    const again = this.replay // the summary shown when a replay ends offers it again
+    const playable = again?.turns ?? (await this.turns()).filter(t => t.frame)
     if (!playable.length) {
       alert('This game was saved before replays were recorded.')
       return
     }
     document.getElementById('game-summary-modal')!.classList.add('hidden')
-    this.replay = { turns: playable, final: this.state, at: 0, timer: null }
+    if (again?.timer) clearInterval(again.timer)
+    this.replay = { turns: playable, final: again?.final ?? this.state, at: 0, timer: null }
+    document.body.classList.add('replaying')
     const slider = document.getElementById('replay-slider') as HTMLInputElement
     slider.min = String(playable[0].turn)
     slider.max = String(playable.at(-1)!.turn)
@@ -756,6 +806,7 @@ class WarGamesApp {
     this.map.reset()
     this.lastDisplayedTurn = 0
     this.showReplayTurn(playable[0].turn)
+    if (again) this.replayToggle(true)
   }
 
   /** Draw the board as it stood after `turn`, with that turn's events animated. */
@@ -769,7 +820,7 @@ class WarGamesApp {
     const state: GameState = structuredClone(r.final)
     for (const [id, ft] of Object.entries(frame.territories)) {
       const territory = state.map.territories[id]
-      if (territory) Object.assign(territory, { owner: ft.owner, fortified: ft.fortified, mercenaries: ft.mercenaries })
+      if (territory) Object.assign(territory, { owner: ft.owner, fortified: ft.fortified, mercenaries: ft.mercenaries, fallout: ft.fallout ? { until: 0, resources: {} } : undefined })
     }
     for (const [id, ff] of Object.entries(frame.factions)) {
       if (state.factions[id]) Object.assign(state.factions[id], ff)
@@ -779,12 +830,17 @@ class WarGamesApp {
     state.game.status = last ? r.final.game.status : 'active'
     state.game.victor = last ? r.final.game.victor : null
     state.recentEvents = t.events
+    state.recentEventsTurn = t.turn
     state.control = { running: false, paused: false, turnExecuting: false, intervalMs: r.final.control?.intervalMs ?? 15000 }
     if (t.turn < r.at) this.map.reset()
     r.at = t.turn
     this.lastDisplayedTurn = t.turn - 1
     this.state = state
+    // Only reaching the end earns the summary, and moving on calls off one still waiting
+    this.summaryTicket++
+    this.gameEndShown = false
     this.render()
+    this.renderChat()
     ;(document.getElementById('replay-slider') as HTMLInputElement).value = String(t.turn)
     document.getElementById('replay-turn')!.textContent = `T${t.turn} / ${r.turns.at(-1)!.turn}`
     document.getElementById('replay-caption')!.textContent = (t.narrative ?? '').replace(/\*\*|__/g, '') || t.events.filter(e => e.type !== 'invalid').map(e => e.description).join('. ')
@@ -813,12 +869,16 @@ class WarGamesApp {
     if (!r) return
     if (r.timer) clearInterval(r.timer)
     this.replay = null
+    this.summaryTicket++
+    this.gameEndShown = true
+    document.body.classList.remove('replaying')
     document.getElementById('replay-bar')!.classList.add('hidden')
     document.getElementById('replay-play')!.textContent = 'PLAY'
     this.map.reset()
     this.state = r.final
     this.lastDisplayedTurn = r.final.game.turn
     this.render()
+    this.renderChat()
   }
 
   private showFullDetails(container: HTMLElement) {
@@ -857,6 +917,16 @@ class WarGamesApp {
       document.getElementById('game-summary-modal')!.classList.add('hidden')
     })
   }
+}
+
+/** The game a link asks for: ?game=<id>. */
+function linkedGame(): string | null {
+  return new URLSearchParams(location.search).get('game')
+}
+
+/** Where to send someone to see one game: its own page in the public demo, else this page with the game named. */
+function gameUrl(id: string): string {
+  return STATIC_DEMO ? new URL(`${import.meta.env.BASE_URL}${id}/`, location.href).href : `${location.origin}${location.pathname}?game=${encodeURIComponent(id)}`
 }
 
 function renderMarkdown(str: string): string {

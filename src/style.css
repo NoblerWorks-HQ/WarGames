@@ -281,8 +281,6 @@ body::before {
   font-size: 10px;
   color: var(--text-muted);
 }
-.seat-input { width: 100%; margin-top: 4px; box-sizing: border-box; background: rgba(255, 255, 255, 0.04); color: inherit; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 3px; padding: 3px 6px; font: inherit; font-size: 10px; }
-.seat-input:disabled { display: none; }
 .faction-ai .f-cost { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 
 .faction-allies {
@@ -1159,8 +1157,7 @@ body::before {
 
 /* Read-only demo: nothing that would change the shared game */
 body.read-only #btn-start, body.read-only #btn-pause, body.read-only #btn-resume, body.read-only #btn-step,
-body.read-only #btn-stop, body.read-only #btn-reset, body.read-only .speed, body.read-only #scenario-select,
-body.read-only .seat-input { display: none !important; }
+body.read-only #btn-stop, body.read-only #btn-reset, body.read-only .speed { display: none !important; }
 
 /* Header fit: nothing in it wraps; on narrower screens it tightens before anything collides */
 #header { gap: 16px; }
@@ -1193,3 +1190,141 @@ body.static-demo .demo-banner a { color: #4caf50; }
 body.static-demo #replay-exit { display: none !important; }
 body.static-demo .demo-title { display: inline; font-size: 12px; font-weight: 700; margin: 0 8px 0 0; color: #4caf50; }
 body.static-demo #capture-toasts { top: 84px; }
+
+/* Map key and army badges */
+#map-legend { position: absolute; top: 8px; right: 8px; z-index: 1000; display: flex; gap: 12px; padding: 5px 10px; font-size: 10px; color: rgba(255, 255, 255, 0.75); background: rgba(0, 0, 0, 0.65); border: 1px solid var(--glass-border); border-radius: 6px; pointer-events: none; }
+#map-legend span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#map-legend i { display: inline-block; font-style: normal; }
+.lg-land { width: 18px; height: 9px; background: linear-gradient(90deg, var(--nato) 33%, var(--russia) 33% 66%, var(--china) 66%); }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.lg-fort { width: 13px; height: 13px; border-radius: 50%; border: 2px dashed #fff; box-sizing: border-box; }
+.unit-badge { display: flex; justify-content: center; gap: 2px; }
+.unit-badge span, .lg-units { min-width: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 3px; font: 700 10px/14px Inter, sans-serif; text-align: center; color: #000; }
+.lg-units { background: #ddd; }
+
+/* The launch alert has to read over coloured land */
+.nuke-warning-text { -webkit-text-stroke: 3px rgba(0, 0, 0, 0.75); paint-order: stroke fill; }
+
+/* While replaying, the control bar sits in the feed's bottom margin instead of on top of its text */
+body.replaying #bottom-bar { max-height: 190px; padding-bottom: 60px; }
+body.replaying #bottom-bar .chat-scroll { max-height: 80px; }
+body.replaying .replay-bar { left: 8px; bottom: 8px; transform: none; width: calc(100vw - 340px - 16px); }
+body.replaying .replay-bar, body.replaying .replay-caption { color: var(--text); }
+
+/* End-of-replay note in the public demo */
+.demo-cta { margin: 14px 0; padding: 14px; text-align: center; border: 1px solid rgba(76, 175, 80, 0.45); border-radius: 8px; background: rgba(76, 175, 80, 0.08); }
+.demo-cta p { margin: 0 0 12px; font-size: 13px; line-height: 1.5; }
+.demo-cta .btn, .summary-actions a.btn { display: inline-block; text-decoration: none; }
+.btn-cta { background: #2e7d32; border-color: #4caf50; }
+.btn-cta:hover { background: #388e3c; }
+/* A recording has no running clock, and its games ran on a subscription with no per-call price */
+body.static-demo #elapsed-stat, body.static-demo #cost-stat { display: none; }
+
+/* Phones and small tablets: one scrolling column, map first */
+@media (max-width: 900px) {
+  body { overflow: auto; height: auto; width: auto; }
+  #app, body.static-demo #app { display: block; width: auto; height: auto; }
+  #header { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; }
+  .controls { flex-wrap: wrap; justify-content: center; flex-shrink: 1; }
+  .btn, .load-select { min-height: 36px; }
+  #globe-container { height: clamp(200px, 56vw, 520px); }
+  #map-legend { position: static; justify-content: center; flex-wrap: wrap; border-width: 1px 0; border-radius: 0; }
+  #bottom-bar, body.replaying #bottom-bar { position: static; max-height: none; padding-bottom: 0; }
+  #bottom-bar .panel { max-height: none; }
+  #bottom-bar .chat-scroll, body.replaying #bottom-bar .chat-scroll { max-height: 160px; }
+  #sidebar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-left: none; overflow: visible; }
+  #sidebar > .chat-panel { grid-column: 1 / -1; }
+  #sidebar .chat-scroll { max-height: 240px; }
+  .faction-panel { padding: 8px; }
+  .faction-header { display: block; }
+  .stat-group { grid-template-columns: 1fr; }
+  .faction-ai { display: block; overflow-wrap: anywhere; }
+  .faction-ai span { display: block; }
+  /* Toasts would cover the whole map; the feed under it says the same */
+  #capture-toasts { display: none; }
+  body.replaying { padding-bottom: 120px; }
+  body.replaying .replay-bar { left: 0; right: 0; bottom: 0; width: auto; flex-wrap: wrap; border-radius: 0; }
+  .replay-bar input[type=range] { flex: 1; width: auto; min-width: 0; }
+  .replay-caption { flex-basis: 100%; white-space: normal; max-height: 3.9em; overflow-y: auto; }
+}
+@media (max-width: 700px) {
+  .scorecard th:nth-child(n+5), .scorecard td:nth-child(n+5) { display: none; } /* latency, cost; draws, losses */
+  .territory-label { display: none; }
+  /* Resources and tech stay in the game summary and War Room; a phone shows the headline numbers */
+  .faction-stats .stat-group:nth-child(2), .faction-stats .stat-group:nth-child(3) .stat-row:not(.nuke-row) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #nuke-screen-flash, #nuke-warning-border { display: none; }
+  #globe-container { animation: none !important; }
+}
+
+/* A faction knocked out of the game */
+.faction-panel.eliminated > * { opacity: 0.4; }
+.faction-panel.eliminated .faction-name::after { content: ' - ELIMINATED'; }
+.capture-toast.elimination { background: rgba(80, 0, 0, 0.95); }
+.capture-toast.economic_lead { background: rgba(60, 45, 0, 0.95); }
+
+/* Fallout */
+.fallout-sign { color: #a4d63a; font-size: 16px; line-height: 20px; text-shadow: 0 0 4px #000, 0 0 8px rgba(164, 214, 58, 0.6); }
+.lg-fallout { color: #a4d63a; font-style: normal; }
+.capture-toast.world_event { background: rgba(20, 60, 50, 0.95); }
+.capture-toast.false_flag, .capture-toast.sabotage { background: rgba(60, 20, 70, 0.95); }
+
+.faction-objective { margin-top: 4px; font-size: 10px; line-height: 1.4; color: var(--text-muted); }
+
+/* New game */
+.setup-content { max-width: 720px; text-align: left; }
+.setup-content .summary-section-title { margin: 16px 0 8px; }
+.setup-seat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.setup-seat-name { width: 72px; font-weight: 700; color: var(--nato); }
+.setup-seat.russia .setup-seat-name { color: var(--russia); }
+.setup-seat.china .setup-seat-name { color: var(--china); }
+.setup-seat select { flex: 1 1 220px; max-width: none; }
+.setup-content input:not([type=radio]):not([type=checkbox]), #order-panel input {
+  background: #0d1117; color: #e8eef5; border: 1px solid #3a4655; border-radius: 4px; padding: 6px 8px; font: inherit; font-size: 12px; min-width: 0;
+}
+.setup-custom { flex: 1 1 200px; }
+.setup-hint { font-size: 12px; line-height: 1.5; color: #a9b7c6; }
+.setup-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.setup-card { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-content: start; padding: 10px; border: 1px solid #2a3441; border-radius: 6px; cursor: pointer; }
+.setup-card:has(input:checked) { border-color: #4caf50; background: rgba(76, 175, 80, 0.08); }
+.setup-card .setup-hint { grid-column: 2; }
+.setup-card-title { font-weight: 700; font-size: 13px; }
+.setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.setup-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.setup-check { flex-direction: row; align-items: center; gap: 8px; }
+.setup-estimate { margin-top: 16px; padding: 10px; border-radius: 6px; background: #0d1520; font-size: 13px; line-height: 1.5; }
+.setup-error { color: #ff7b6b; font-size: 12px; line-height: 1.5; }
+.setup-error:not(:empty) { margin-top: 8px; }
+
+/* Your move */
+#order-panel {
+  position: absolute; z-index: 1100; top: 12px; left: 12px; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 190px); overflow-y: auto;
+  padding: 14px; background: rgba(8, 12, 18, 0.96); border: 1px solid #4caf50; border-radius: 8px; font-size: 12px; line-height: 1.5;
+}
+.op-title { font-weight: 700; letter-spacing: 1px; color: #4caf50; margin-bottom: 8px; }
+.op-note { margin: 0 0 6px; padding-left: 8px; border-left: 2px solid #3a4655; overflow-wrap: anywhere; }
+.op-build, .op-fields { display: flex; flex-direction: column; gap: 6px; }
+.op-build select, .op-build input { width: 100%; max-width: none; }
+.op-rule { margin: 8px 0; color: #a9b7c6; }
+.op-list { margin: 0 0 8px; padding-left: 20px; }
+.op-list li { margin-bottom: 4px; }
+.op-drop { margin-left: 6px; background: none; border: 0; color: #ff7b6b; font-size: 16px; cursor: pointer; }
+.op-wait { color: #a9b7c6; }
+
+/* Clips */
+.clip-content { max-width: 720px; text-align: left; }
+.clip-content > select { width: 100%; max-width: none; margin-bottom: 10px; }
+.clip-stage canvas, .clip-stage video { display: block; max-width: 100%; max-height: 50vh; margin: 0 auto 10px; border: 1px solid #2a3441; }
+
+/* While it's your move the map makes room for the panel, and the news slides in beside it */
+@media (min-width: 901px) {
+  body.my-move #globe-container { box-sizing: border-box; width: calc(100% - 360px); margin-left: 360px; }
+  body.my-move #capture-toasts { left: 368px; top: 88px; }
+}
+@media (max-width: 900px) {
+  .header-stats { flex-wrap: wrap; max-width: 100%; }
+  #order-panel { position: static; width: auto; max-height: none; border-radius: 0; box-sizing: border-box; }
+  body.my-move #capture-toasts { display: none; }
+}

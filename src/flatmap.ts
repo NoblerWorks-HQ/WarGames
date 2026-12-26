@@ -1,9 +1,10 @@
 import * as L from 'leaflet'
-import type { GameState, GameEvent } from './types.js'
+import type { GameState, GameEvent, Territory } from './types.js'
+import { escapeHtml } from './html.js'
 import type { EffectHost, LocalEffect, NukeBlast } from './effects/types.js'
 import { spawnCaptureImpact, spawnCombatImpact, spawnNukeBlast } from './effects/impacts.js'
 import { spawnLocalEffect } from './effects/local.js'
-import { splitUnitedStates } from './clip.js'
+import { COUNTRY_TO_TERRITORY, splitCountries, type CountryGeoJSON } from './territories.js'
 
 // Faction colors
 const FACTION_COLORS: Record<string, string> = {
@@ -13,40 +14,6 @@ const FACTION_COLORS: Record<string, string> = {
 }
 
 const NEUTRAL_COLOR = '#555555'
-
-// Map game territories to GeoJSON country names
-const TERRITORY_COUNTRIES: Record<string, string[]> = {
-  // The GeoJSON has one United States feature; splitUS() cuts it into these three at load.
-  // No game territory covers Canada or Greenland, so they are not drawn.
-  alaska: ['United States (Alaska)'],
-  western_na: ['United States (West)'],
-  eastern_na: ['United States (East)'],
-  central_america: ['Mexico', 'Guatemala', 'Belize', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', 'Panama', 'Cuba', 'Jamaica', 'Haiti', 'Dominican Republic', 'Puerto Rico', 'The Bahamas'],
-  amazonia: ['Brazil', 'Venezuela', 'Colombia', 'Guyana', 'Suriname', 'French Guiana', 'Ecuador'],
-  andes: ['Peru', 'Bolivia', 'Chile'],
-  patagonia: ['Argentina', 'Paraguay', 'Uruguay', 'Falkland Islands'],
-  scandinavia: ['Norway', 'Sweden', 'Finland', 'Iceland', 'Denmark'],
-  western_europe: ['France', 'Germany', 'United Kingdom', 'Ireland', 'Belgium', 'Netherlands', 'Luxembourg', 'Switzerland', 'Austria'],
-  eastern_europe: ['Poland', 'Ukraine', 'Belarus', 'Czech Republic', 'Slovakia', 'Hungary', 'Romania', 'Moldova', 'Lithuania', 'Latvia', 'Estonia'],
-  mediterranean: ['Italy', 'Spain', 'Portugal', 'Greece', 'Croatia', 'Albania', 'Montenegro', 'Bosnia and Herzegovina', 'Republic of Serbia', 'Macedonia', 'Slovenia', 'Bulgaria', 'Cyprus', 'Malta'],
-  north_africa: ['Morocco', 'Algeria', 'Tunisia', 'Libya', 'Egypt', 'Western Sahara', 'Mauritania'],
-  central_africa: ['Nigeria', 'Cameroon', 'Chad', 'Central African Republic', 'Democratic Republic of the Congo', 'Republic of the Congo', 'Gabon', 'Equatorial Guinea', 'Niger', 'Mali', 'Burkina Faso', 'Senegal', 'Gambia', 'Guinea', 'Guinea Bissau', 'Sierra Leone', 'Liberia', 'Ivory Coast', 'Ghana', 'Togo', 'Benin', 'Eritrea', 'Djibouti', 'Somalia', 'Somaliland', 'Ethiopia', 'South Sudan', 'Sudan', 'Kenya', 'Uganda', 'Rwanda', 'Burundi', 'United Republic of Tanzania'],
-  south_africa: ['South Africa', 'Namibia', 'Botswana', 'Zimbabwe', 'Mozambique', 'Madagascar', 'Zambia', 'Malawi', 'Angola', 'Swaziland', 'Lesotho'],
-  siberia: ['Russia'],
-  central_asia: ['Kazakhstan', 'Uzbekistan', 'Turkmenistan', 'Kyrgyzstan', 'Tajikistan', 'Afghanistan', 'Iran', 'Iraq', 'Syria', 'Turkey', 'Georgia', 'Armenia', 'Azerbaijan', 'Saudi Arabia', 'Yemen', 'Oman', 'United Arab Emirates', 'Qatar', 'Kuwait', 'Jordan', 'Israel', 'Lebanon', 'West Bank', 'Northern Cyprus'],
-  east_asia: ['China', 'Japan', 'South Korea', 'North Korea', 'Mongolia', 'Taiwan'],
-  south_asia: ['India', 'Pakistan', 'Bangladesh', 'Nepal', 'Bhutan', 'Sri Lanka', 'Myanmar', 'Thailand', 'Laos', 'Cambodia', 'Vietnam'],
-  indonesia: ['Indonesia', 'Malaysia', 'Philippines', 'Papua New Guinea', 'Brunei', 'East Timor', 'Solomon Islands', 'New Caledonia', 'Vanuatu', 'Fiji'],
-  australia: ['Australia', 'New Zealand']
-}
-
-// Reverse lookup: country name -> territory ID
-const COUNTRY_TO_TERRITORY: Record<string, string> = {}
-for (const [tId, countries] of Object.entries(TERRITORY_COUNTRIES)) {
-  for (const country of countries) {
-    COUNTRY_TO_TERRITORY[country] = tId
-  }
-}
 
 interface AnimatedArc {
   trail: L.Polyline
@@ -61,7 +28,19 @@ interface AnimatedArc {
   factionColor?: string
 }
 
-type CountryGeoJSON = GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon, { name: string }>
+/** Contaminated land: sickly green and dashed, whoever holds it. */
+const FALLOUT_COLOR = '#a4d63a'
+
+function tooltipHtml(territory: Territory, state: GameState, unitCount: number): string {
+  const lines = [
+    territory.owner ? `Owner: ${state.factions[territory.owner]?.name || territory.owner}` : 'Neutral',
+    `Terrain: ${territory.terrain}`,
+    `Units: ${unitCount}${territory.fortified ? ' (Fortified)' : ''}`,
+    ...(territory.mercenaries ? [`Mercenaries: ${territory.mercenaries}`] : []),
+    ...(territory.fallout ? [territory.fallout.until ? `Fallout: yields nothing until turn ${territory.fallout.until}` : 'Fallout: yields nothing'] : []),
+  ]
+  return `<div class="territory-tooltip"><strong>${escapeHtml(territory.name)}</strong><br/>${lines.map(escapeHtml).join('<br/>')}</div>`
+}
 
 export class FlatMap {
   private map: L.Map
@@ -70,6 +49,7 @@ export class FlatMap {
   private territoryMarkers: Map<string, L.CircleMarker> = new Map()
   private territoryLabels: Map<string, L.Marker> = new Map()
   private unitMarkers: Map<string, L.Marker> = new Map()
+  private falloutMarkers: Map<string, L.Marker> = new Map()
   private arcLayer: L.LayerGroup
   private activeArcs: AnimatedArc[] = []
   private activeBlasts: NukeBlast[] = []
@@ -170,28 +150,12 @@ export class FlatMap {
     }
   }
 
-  // Replace the single United States feature with Alaska / West / East features the territory table can name
-  private splitUS(geojson: CountryGeoJSON) {
-    const i = geojson.features.findIndex(f => f.properties.name === 'United States of America')
-    if (i < 0) return
-    const parts = splitUnitedStates(geojson.features[i].geometry)
-    const feature = (name: string, coordinates: number[][][][]) => ({
-      type: 'Feature' as const,
-      properties: { name },
-      geometry: { type: 'MultiPolygon' as const, coordinates }
-    })
-    geojson.features.splice(i, 1,
-      feature('United States (Alaska)', parts.alaska),
-      feature('United States (West)', parts.western),
-      feature('United States (East)', parts.eastern))
-  }
-
   private async loadGeoJSON() {
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}countryborders.json`)
       const geojson = (await res.json()) as CountryGeoJSON
       this.fixAntimeridian(geojson)
-      this.splitUS(geojson)
+      splitCountries(geojson)
       this.geojsonData = geojson
       // Re-render if state arrived before GeoJSON loaded
       if (this.pendingState) {
@@ -258,18 +222,17 @@ export class FlatMap {
     for (let i = 0; i < this.activeBlasts.length; i++) {
       const blast = this.activeBlasts[i]
       const age = this.animFrame - blast.startTime
-      const duration = 180 // frames
+      const { duration, ringRadius, flashRadius } = blast
+      const t = Math.min(age / duration, 1)
 
-      const t = age / duration
-      const scale = 1 + t * 15
+      // Radii are screen pixels (circleMarker), not metres: a blast must stay local to its territory
+      blast.ring.setRadius(8 + t * (ringRadius - 8))
+      blast.ring.setStyle({ opacity: 1 - t, fillOpacity: 0.3 * (1 - t) })
 
-      // Expand ring
-      blast.ring.setRadius(scale * 50000)
-      blast.ring.setStyle({ opacity: Math.max(0, 1 - t), fillOpacity: Math.max(0, 0.3 - t * 0.3) })
-
-      // Flash fades
-      blast.flash.setRadius(Math.max(10000, 80000 * (1 - t)))
-      blast.flash.setStyle({ opacity: Math.max(0, 1 - t * 1.5) })
+      // Flash shrinks and fades, fill included
+      const fade = Math.max(0, 1 - t * 1.5)
+      blast.flash.setRadius(flashRadius * (1 - t))
+      blast.flash.setStyle({ opacity: fade, fillOpacity: 0.7 * fade })
 
       if (age > duration) {
         try {
@@ -332,6 +295,10 @@ export class FlatMap {
     this.territoryMarkers.clear()
     this.territoryLabels.forEach(label => this.map.removeLayer(label))
     this.territoryLabels.clear()
+    this.unitMarkers.forEach(marker => this.map.removeLayer(marker))
+    this.unitMarkers.clear()
+    this.falloutMarkers.forEach(marker => this.map.removeLayer(marker))
+    this.falloutMarkers.clear()
 
     // Reset state
     this.lastTurn = -1
@@ -462,6 +429,11 @@ export class FlatMap {
     return this.activeArcs.length > 0 || this.activeBlasts.length > 0 || this.activeEffects.length > 0 || this.pendingImpacts > 0
   }
 
+  /** The country shapes, for drawing clips. */
+  countries(): CountryGeoJSON | null {
+    return this.geojsonData
+  }
+
   hasActiveAnimations(): boolean {
     return this.isAnimating()
   }
@@ -503,7 +475,11 @@ export class FlatMap {
         fillOpacity: owner ? 0.35 : 0.22,
         color: owner ? color : '#6a6a6a',
         weight: owner ? 1.5 : 0.6,
-        opacity: owner ? 0.8 : 0.6
+        opacity: owner ? 0.8 : 0.6,
+        dashArray: ''
+      }
+      if (state.map.territories[territoryId].fallout) {
+        Object.assign(newStyle, { fillColor: FALLOUT_COLOR, fillOpacity: 0.3, color: FALLOUT_COLOR, weight: 1.5, opacity: 0.9, dashArray: '5 4' })
       }
 
       const existing = this.countryLayers.get(countryName)
@@ -537,15 +513,7 @@ export class FlatMap {
         const units = unitMap[tId]
         const unitCount = units ? units.reduce((sum, u) => sum + u.count, 0) : 0
         existingMarker.unbindTooltip()
-        existingMarker.bindTooltip(`
-          <div class="territory-tooltip">
-            <strong>${territory.name}</strong><br/>
-            ${territory.owner ? `Owner: ${state.factions[territory.owner]?.name || territory.owner}` : 'Neutral'}<br/>
-            Terrain: ${territory.terrain}<br/>
-            Units: ${unitCount}${territory.fortified ? ' (Fortified)' : ''}
-            ${territory.mercenaries ? `<br/>Mercenaries: ${territory.mercenaries}` : ''}
-          </div>
-        `, { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
+        existingMarker.bindTooltip(tooltipHtml(territory, state, unitCount), { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
 
         // Update fortification indicator
         const existingFort = this.territoryMarkers.get(`${tId}-fort`)
@@ -576,15 +544,7 @@ export class FlatMap {
 
         const units = unitMap[tId]
         const unitCount = units ? units.reduce((sum, u) => sum + u.count, 0) : 0
-        marker.bindTooltip(`
-          <div class="territory-tooltip">
-            <strong>${territory.name}</strong><br/>
-            ${territory.owner ? `Owner: ${state.factions[territory.owner]?.name || territory.owner}` : 'Neutral'}<br/>
-            Terrain: ${territory.terrain}<br/>
-            Units: ${unitCount}${territory.fortified ? ' (Fortified)' : ''}
-            ${territory.mercenaries ? `<br/>Mercenaries: ${territory.mercenaries}` : ''}
-          </div>
-        `, { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
+        marker.bindTooltip(tooltipHtml(territory, state, unitCount), { direction: 'top', offset: [0, -10], className: 'map-tooltip' })
 
         // Territory name label (only created once)
         const label = L.marker([territory.lat + 3, territory.lng], {
@@ -601,9 +561,38 @@ export class FlatMap {
       }
     }
 
+    // Fallout signs, beside the dot
+    for (const [tId, territory] of Object.entries(state.map.territories)) {
+      const sign = this.falloutMarkers.get(tId)
+      if (territory.fallout && !sign) {
+        const icon = L.divIcon({ className: 'fallout-sign', html: '&#9762;', iconSize: [20, 20], iconAnchor: [-5, 10] })
+        this.falloutMarkers.set(tId, L.marker([territory.lat, territory.lng], { icon, interactive: false }).addTo(this.map))
+      } else if (!territory.fallout && sign) {
+        this.map.removeLayer(sign)
+        this.falloutMarkers.delete(tId)
+      }
+    }
+
+    // Army badges: how many units each faction has in a territory, beside its dot
+    for (const [tId, territory] of Object.entries(state.map.territories)) {
+      const html = (unitMap[tId] ?? [])
+        .map(u => `<span style="background:${FACTION_COLORS[u.owner] ?? NEUTRAL_COLOR}">${u.count}</span>`)
+        .join('')
+      const existing = this.unitMarkers.get(tId)
+      if (!html) {
+        if (existing) this.map.removeLayer(existing)
+        this.unitMarkers.delete(tId)
+        continue
+      }
+      const icon = L.divIcon({ className: 'unit-badge', html, iconSize: [40, 14], iconAnchor: [20, -7] })
+      if (existing) existing.setIcon(icon)
+      else this.unitMarkers.set(tId, L.marker([territory.lat, territory.lng], { icon, interactive: false }).addTo(this.map))
+    }
+
     // Spawn event arcs and local effects for new turn
-    if (state.recentEvents && state.game.turn !== this.lastTurn && state.game.turn > 0) {
-      this.lastTurn = state.game.turn
+    const eventsTurn = state.recentEventsTurn ?? state.game.turn
+    if (state.recentEvents && eventsTurn !== this.lastTurn && eventsTurn > 0) {
+      this.lastTurn = eventsTurn
       const events = state.recentEvents.filter(e => e.type !== 'invalid' && e.type !== 'forfeit')
       this.spawnEventArcs(events, state)
       this.spawnLocalEffects(events, state)

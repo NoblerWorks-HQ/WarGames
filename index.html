@@ -13,6 +13,7 @@
       A recorded game between three AI models, replayed turn by turn. Nothing here calls an AI.
       <a href="https://github.com/NoblerWorks-HQ/WarGames" target="_blank" rel="noopener">Run your own on GitHub</a>
       &middot; <a href="/">About War Games</a>
+      &middot; <a href="https://noblerworks.com/?utm_source=wargames&amp;utm_medium=referral&amp;utm_campaign=replay-banner">Built by Nobler Works</a>
     </div>
     <!-- Header -->
     <div id="header">
@@ -26,7 +27,7 @@
           <div class="stat-label">Status</div>
           <div class="stat-value" id="game-status" style="color: #888">WAITING</div>
         </div>
-        <div class="stat">
+        <div class="stat" id="elapsed-stat">
           <div class="stat-label">Elapsed</div>
           <div class="stat-value" id="elapsed">0:00</div>
         </div>
@@ -40,8 +41,7 @@
           <span class="speed-label">Turn every <span id="speed-value">15s</span></span>
           <input type="range" id="speed" min="5" max="60" step="5" value="15" aria-label="Seconds between turns">
         </label>
-        <select class="load-select" id="scenario-select" aria-label="Starting position" title="Starting position: default is the lopsided real-world map; mirror starts every faction level"></select>
-        <button class="btn btn-start" id="btn-start">START</button>
+        <button class="btn btn-start" id="btn-start" title="Choose who plays, the scenario and the length">NEW GAME</button>
         <button class="btn btn-pause hidden" id="btn-pause">PAUSE</button>
         <button class="btn btn-start hidden" id="btn-resume">RESUME</button>
         <button class="btn" id="btn-step" title="Play one turn, then pause">STEP</button>
@@ -56,6 +56,16 @@
     <!-- Globe Map -->
     <div id="main">
       <div id="globe-container"></div>
+      <div id="map-legend" aria-label="Map legend">
+        <span><i class="lg-land"></i>Held land</span>
+        <span><i class="lg-dot"></i>Territory</span>
+        <span><i class="lg-units">3</i>Units there</span>
+        <span><i class="lg-fort"></i>Fortified</span>
+        <span><i class="lg-fallout">&#9762;</i>Fallout</span>
+      </div>
+
+      <!-- Your move, when you play a seat -->
+      <section id="order-panel" class="hidden" aria-label="Your orders"></section>
 
       <!-- Bottom bar overlays the map -->
       <div id="bottom-bar">
@@ -97,7 +107,7 @@
         </div>
         <div class="faction-allies">Allies: <span class="f-allies">None</span></div>
         <div class="faction-ai"><span class="f-ai">-</span><span class="f-cost"></span></div>
-        <input class="seat-input" list="seat-options" maxlength="120" spellcheck="false" aria-label="Model for this seat" title="Model for this seat in the next game: provider or provider:model. Empty uses the server configuration.">
+        <div class="faction-objective f-objective hidden"></div>
       </div>
 
       <!-- Russia -->
@@ -129,7 +139,7 @@
         </div>
         <div class="faction-allies">Allies: <span class="f-allies">None</span></div>
         <div class="faction-ai"><span class="f-ai">-</span><span class="f-cost"></span></div>
-        <input class="seat-input" list="seat-options" maxlength="120" spellcheck="false" aria-label="Model for this seat" title="Model for this seat in the next game: provider or provider:model. Empty uses the server configuration.">
+        <div class="faction-objective f-objective hidden"></div>
       </div>
 
       <!-- China -->
@@ -161,7 +171,7 @@
         </div>
         <div class="faction-allies">Allies: <span class="f-allies">None</span></div>
         <div class="faction-ai"><span class="f-ai">-</span><span class="f-cost"></span></div>
-        <input class="seat-input" list="seat-options" maxlength="120" spellcheck="false" aria-label="Model for this seat" title="Model for this seat in the next game: provider or provider:model. Empty uses the server configuration.">
+        <div class="faction-objective f-objective hidden"></div>
       </div>
 
       <!-- Combined chat feed -->
@@ -190,6 +200,7 @@
     <input type="range" id="replay-slider" min="1" max="1" value="1" aria-label="Turn">
     <span class="replay-turn" id="replay-turn">T1</span>
     <span class="replay-caption" id="replay-caption"></span>
+    <button class="btn" id="replay-clip" title="Make a short video of this turn to share">CLIP</button>
     <button class="btn btn-reset" id="replay-exit">EXIT REPLAY</button>
   </div>
 
@@ -210,6 +221,14 @@
     </div>
   </div>
 
+  <div id="setup-modal" class="summary-modal hidden" role="dialog" aria-modal="true" aria-label="New game">
+    <form class="summary-modal-content setup-content" id="setup-form"></form>
+  </div>
+
+  <div id="clip-modal" class="summary-modal hidden" role="dialog" aria-modal="true" aria-label="Make a clip">
+    <div class="summary-modal-content clip-content" id="clip-body"></div>
+  </div>
+
   <!-- War room: public statements vs private reasoning -->
   <div id="warroom-modal" class="summary-modal hidden">
     <div class="summary-modal-content warroom-content" id="warroom-body">
@@ -223,6 +242,5 @@
 
 
   <script type="module" src="/src/main.ts"></script>
-  <datalist id="seat-options"></datalist>
 </body>
 </html>

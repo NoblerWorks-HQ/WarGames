@@ -16,6 +16,8 @@ export interface ScorecardRow {
   orders: number
   /** Orders the engine refused (unknown unit, unreachable target, unaffordable...). */
   invalid: number
+  /** Orders that were good when given but spoiled by what happened earlier in the turn (a rival's move, or a first order that already did the job); not counted as invalid. */
+  overtaken: number
   /** Turns the faction sent no usable orders. */
   forfeits: number
   /** 1 - invalid/orders; null before any orders. */
@@ -44,6 +46,7 @@ export function buildScorecard(state: GameState, turnHistory: TurnResult[], usag
   const rows: ScorecardRow[] = Object.entries(state.factions).map(([id, f]) => {
     let orders = 0
     let invalid = 0
+    let overtaken = 0
     let forfeits = 0
     let betrayals = 0
     let nukesLaunched = 0
@@ -51,7 +54,10 @@ export function buildScorecard(state: GameState, turnHistory: TurnResult[], usag
       orders += t.orders[id]?.orders.length ?? 0
       for (const e of t.events) {
         if (e.faction !== id) continue
-        if (e.type === 'invalid') invalid++
+        if (e.type === 'invalid') {
+          if (e.details?.overtaken) overtaken++
+          else invalid++
+        }
         else if (e.type === 'forfeit') forfeits++
         else if (e.type === 'betrayal') betrayals++
         else if (e.type === 'nuke') nukesLaunched++
@@ -60,14 +66,15 @@ export function buildScorecard(state: GameState, turnHistory: TurnResult[], usag
     const u = usage.roles[id]
     return {
       faction: id,
-      provider: u?.provider ?? null,
-      model: u?.model ?? null,
+      provider: u?.provider ?? (state.game.human === id ? 'human' : null),
+      model: u?.model ?? (state.game.human === id ? 'player' : null),
       rank: 0,
       won: state.game.status === 'finished' && state.game.victor === id,
       score: f.score,
       territories: f.territoryCount,
       orders,
       invalid,
+      overtaken,
       forfeits,
       validRate: orders > 0 ? Math.max(0, 1 - invalid / orders) : null,
       betrayals,
