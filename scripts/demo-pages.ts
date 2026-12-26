@@ -44,7 +44,8 @@ export function summarizeGame(id: string, game: SavedGame, image: string): GameS
   const nukes = rows.reduce((n, r) => n + r.nukesLaunched, 0)
   const betrayals = rows.reduce((n, r) => n + r.betrayals, 0)
   const counts = `${nukes} nuke${nukes === 1 ? '' : 's'}, ${betrayals} betrayal${betrayals === 1 ? '' : 's'}`
-  const title = won ? `${row(won, game)} wins World War III as ${SHORT[won.faction]} in ${turns} turns` : `Three AIs fight World War III to a draw in ${turns} turns`
+  const war = { mirror: 'a level World War III', 'cold-war': 'the 1962 Cold War', pacific: 'the Pacific war' }[game.state.game.scenario ?? ''] ?? 'World War III'
+  const title = won ? `${row(won, game)} wins ${war} as ${SHORT[won.faction]} in ${turns} turns` : `Three AIs fight ${war} to a draw in ${turns} turns`
   const description = clip(won ? `${row(won, game)}, playing ${SHORT[won.faction]}, beats ${others}. ${counts}. Watch the recorded War Games match turn by turn.` : `${others} draw. ${counts}. Watch the recorded War Games match turn by turn.`, 158)
   return { id, game, rows, title: clip(title, 65), description, image }
 }
