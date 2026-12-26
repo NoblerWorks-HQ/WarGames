@@ -59,7 +59,8 @@ export function spawnNukeBlast(host: EffectHost, pos: LatLng) {
   host.addBlast({
     ring,
     flash,
-    startTime: host.frame()
+    startTime: host.frame(),
+    duration: 180, ringRadius: 110, flashRadius: 48
   })
 
   // Delayed second ring
@@ -67,7 +68,8 @@ export function spawnNukeBlast(host: EffectHost, pos: LatLng) {
     host.addBlast({
       ring: ring2,
       flash: L.circleMarker(pos, { radius: 0, opacity: 0, fillOpacity: 0 }).addTo(host.layer),
-      startTime: host.frame()
+      startTime: host.frame(),
+      duration: 180, ringRadius: 160, flashRadius: 0
     })
   }, 200)
 
@@ -99,7 +101,8 @@ export function spawnCombatImpact(host: EffectHost, pos: LatLng, color: string) 
   host.addBlast({
     ring,
     flash,
-    startTime: host.frame()
+    startTime: host.frame(),
+    duration: 60, ringRadius: 28, flashRadius: 14
   })
 
   triggerCombatScreenEffects()
@@ -150,6 +153,7 @@ export function spawnCaptureImpact(host: EffectHost, pos: LatLng, color: string)
   host.addBlast({
     ring,
     flash: ring2,
-    startTime: host.frame()
+    startTime: host.frame(),
+    duration: 70, ringRadius: 24, flashRadius: 10
   })
 }

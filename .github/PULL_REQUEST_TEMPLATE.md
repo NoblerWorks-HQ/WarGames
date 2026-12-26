@@ -11,7 +11,7 @@
 - [ ] `npm run build` passes
 - [ ] Played a full game locally (state which providers, and how many turns)
 - [ ] If the AI layer changed: verified on at least two providers
-- [ ] If behaviour, env vars or order types changed: `README.md` updated in this PR
+- [ ] If behaviour, env vars or order types changed: `docs/` and `game/rules.md` updated in this PR
 
 Providers used for testing: <!-- e.g. NATO=anthropic, Russia=gemini, China=openai -->
 Turns played: <!-- e.g. 12 -->

@@ -8,6 +8,13 @@ project, the game is the harness for it. Last commit 2026-08-31.
 
 ---
 
+## Replay, site and README pass (2026-12-26)
+
+- [x] 2026-12-26 Replay: blasts were sized in metres on a pixel marker and painted the map white; 8 of 25 territories never showed an owner (`src/territories.ts` + test); feeds and War Room gave away the ending; false "GAME OVER" mid-replay; phone layout; map legend and unit badges (most of #14).
+- [x] 2026-12-26 Nobler Works link and end-of-game note on `/play/`; FAQ now says the replay runs in the browser; README leads with a GIF and the long sections moved to `docs/`.
+- [ ] The dead personal YouTube link (#20, #21) was removed from this README's shared footer; remove or fix it in the footer's source too, or the next sync brings it back.
+- [ ] Next: scoring that rewards land over stockpiles (#12) and elimination (#13).
+
 ## Security audit 2026-12-06
 
 - [x] ✅ 2026-12-06 Security audit 2026-12-06: agent names, faction/victor names and scenario escaped before innerHTML in `src/main.ts` (`src/html.ts` escapeHtml + test).

@@ -1,7 +1,7 @@
 # Feature Catalogue
 
 The canonical list of what a user of War Games can see and do, verified against the code.
-Update this file in the same commit as any user-visible change. Setup, configuration and the rules in prose live in the [README](../README.md) and [game/rules.md](../game/rules.md).
+Update this file in the same commit as any user-visible change. Setup, configuration and the rules in prose live in the [README](../README.md), [configuration.md](configuration.md) and [game/rules.md](../game/rules.md).
 Status: open-source research demo that runs locally. There is no hosted game server; the public site at <https://wargames.noblerworks.com/> is a static landing page plus a static replay of recorded games at [/play/](https://wargames.noblerworks.com/play/). Per [TODO.md](../TODO.md), the newer features (seat models, replay, recap, leaderboard, tournaments, structured output) are tested with mocks and a fake OpenAI-compatible server, not yet against the real providers.
 
 ## The game
@@ -27,7 +27,7 @@ Status: open-source research demo that runs locally. There is no hosted game ser
 - **Cost readout** ([server/usage.ts](../server/usage.ts), [server/pricing.ts](../server/pricing.ts)) - estimated API spend this game, with calls and tokens on hover and per-faction spend. Prices come from a built-in table, overridable with `<PROVIDER>_PRICE_INPUT_PER_M` / `_OUTPUT_PER_M`.
 - **Game-over summary and scorecard** ([server/scorecard.ts](../server/scorecard.ts)) - per seat: provider and model, rank, score, valid-order rate, forfeits, betrayals, nukes, tokens, cost and latency.
 - **Save and load** ([server/saves.ts](../server/saves.ts)) - every finished turn autosaves to `games/<id>.json` (`GAMES_DIR`); Load brings an unfinished game back paused with dice, memos and costs intact, or shows a finished one's summary. Load does not restore the elapsed timer or chat animations, and only version 1 saves load.
-- **Replay** - step or play a finished game turn by turn with moves animated and each bulletin as a caption. Saves from before turn frames existed cannot be replayed.
+- **Replay** - step or play a finished game turn by turn with moves animated and each bulletin as a caption. The feeds and War Room show nothing past the turn on screen, and the summary opens when the last turn is reached. Saves from before turn frames existed cannot be replayed.
 - **Share recap** ([server/recap.ts](../server/recap.ts)) - one self-contained, script-free HTML page with result, models, scorecard, territory-control chart and every bulletin; all model text escaped.
 - **Leaderboard** - Elo per provider/model across finished saved games, in a modal.
 
@@ -49,7 +49,7 @@ Status: open-source research demo that runs locally. There is no hosted game ser
 - **API server** ([server/index.ts](../server/index.ts)) - Express on `127.0.0.1:3001` (`HOST`, `PORT`). Controls: `POST /api/start`, `/api/pause`, `/api/resume`, `/api/step`, `/api/interval`, `/api/stop`, `/api/reset`, `/api/load`. Reads: `GET /api/config`, `/api/state`, `/api/chat`, `/api/turns`, `/api/scorecard`, `/api/scenarios`, `/api/providers`, `/api/games`, `/api/games/:id`, `/api/recap`, `/api/leaderboard`.
 - **Origin guard** ([server/http.ts](../server/http.ts)) - only the local UI origins may call the API, since every game spends your provider key.
 - **Read-only demo** (`READ_ONLY=1`, [Dockerfile](../Dockerfile), [demo-games/](../demo-games/README.md)) - serves saved games only: no provider calls, every non-GET refused, play controls hidden, each visitor browses privately. Built and run locally; not hosted.
-- **Static replay** (`npm run build:demo`, [scripts/build-demo.ts](../scripts/build-demo.ts), [src/static-demo.ts](../src/static-demo.ts)) - the UI as static files, answering `/api` GETs from responses captured from the read-only server; opens `demo-games/featured.txt` and auto-plays its replay. Live at wargames.noblerworks.com/play/.
+- **Static replay** (`npm run build:demo`, [scripts/build-demo.ts](../scripts/build-demo.ts), [src/static-demo.ts](../src/static-demo.ts)) - the UI as static files, answering `/api` GETs from responses captured from the read-only server; opens `demo-games/featured.txt` and auto-plays its replay. Only this build shows the Nobler Works link and end-of-game note. Live at wargames.noblerworks.com/play/.
 - **Claude Code provider** (`claude-code`) - runs `claude -p` with no tools, MCP or settings, on the signed-in subscription (API key stripped). Recorded the demo games on 2026-12-04.
 - **Production mode** (`npm run build` then `npm start`) - one server serves the API and the built client on `:3001`.
 

@@ -1193,3 +1193,71 @@ body.static-demo .demo-banner a { color: #4caf50; }
 body.static-demo #replay-exit { display: none !important; }
 body.static-demo .demo-title { display: inline; font-size: 12px; font-weight: 700; margin: 0 8px 0 0; color: #4caf50; }
 body.static-demo #capture-toasts { top: 84px; }
+
+/* Map key and army badges */
+#map-legend { position: absolute; top: 8px; right: 8px; z-index: 1000; display: flex; gap: 12px; padding: 5px 10px; font-size: 10px; color: rgba(255, 255, 255, 0.75); background: rgba(0, 0, 0, 0.65); border: 1px solid var(--glass-border); border-radius: 6px; pointer-events: none; }
+#map-legend span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#map-legend i { display: inline-block; font-style: normal; }
+.lg-land { width: 18px; height: 9px; background: linear-gradient(90deg, var(--nato) 33%, var(--russia) 33% 66%, var(--china) 66%); }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.lg-fort { width: 13px; height: 13px; border-radius: 50%; border: 2px dashed #fff; box-sizing: border-box; }
+.unit-badge { display: flex; justify-content: center; gap: 2px; }
+.unit-badge span, .lg-units { min-width: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 3px; font: 700 10px/14px Inter, sans-serif; text-align: center; color: #000; }
+.lg-units { background: #ddd; }
+
+/* The launch alert has to read over coloured land */
+.nuke-warning-text { -webkit-text-stroke: 3px rgba(0, 0, 0, 0.75); paint-order: stroke fill; }
+
+/* While replaying, the control bar sits in the feed's bottom margin instead of on top of its text */
+body.replaying #bottom-bar { max-height: 190px; padding-bottom: 60px; }
+body.replaying #bottom-bar .chat-scroll { max-height: 80px; }
+body.replaying .replay-bar { left: 8px; bottom: 8px; transform: none; width: calc(100vw - 340px - 16px); }
+body.replaying .replay-bar, body.replaying .replay-caption { color: var(--text); }
+
+/* End-of-replay note in the public demo */
+.demo-cta { margin: 14px 0; padding: 14px; text-align: center; border: 1px solid rgba(76, 175, 80, 0.45); border-radius: 8px; background: rgba(76, 175, 80, 0.08); }
+.demo-cta p { margin: 0 0 12px; font-size: 13px; line-height: 1.5; }
+.demo-cta .btn, .summary-actions a.btn { display: inline-block; text-decoration: none; }
+.btn-cta { background: #2e7d32; border-color: #4caf50; }
+.btn-cta:hover { background: #388e3c; }
+/* A recording has no running clock, and its games ran on a subscription with no per-call price */
+body.static-demo #elapsed-stat, body.static-demo #cost-stat { display: none; }
+
+/* Phones and small tablets: one scrolling column, map first */
+@media (max-width: 900px) {
+  body { overflow: auto; height: auto; width: auto; }
+  #app, body.static-demo #app { display: block; width: auto; height: auto; }
+  #header { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; }
+  .controls { flex-wrap: wrap; justify-content: center; flex-shrink: 1; }
+  .btn, .load-select { min-height: 36px; }
+  #globe-container { height: clamp(200px, 56vw, 520px); }
+  #map-legend { position: static; justify-content: center; flex-wrap: wrap; border-width: 1px 0; border-radius: 0; }
+  #bottom-bar, body.replaying #bottom-bar { position: static; max-height: none; padding-bottom: 0; }
+  #bottom-bar .panel { max-height: none; }
+  #bottom-bar .chat-scroll, body.replaying #bottom-bar .chat-scroll { max-height: 160px; }
+  #sidebar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-left: none; overflow: visible; }
+  #sidebar > .chat-panel { grid-column: 1 / -1; }
+  #sidebar .chat-scroll { max-height: 240px; }
+  .faction-panel { padding: 8px; }
+  .faction-header { display: block; }
+  .stat-group { grid-template-columns: 1fr; }
+  .faction-ai { display: block; overflow-wrap: anywhere; }
+  .faction-ai span { display: block; }
+  /* Toasts would cover the whole map; the feed under it says the same */
+  #capture-toasts { display: none; }
+  body.replaying { padding-bottom: 120px; }
+  body.replaying .replay-bar { left: 0; right: 0; bottom: 0; width: auto; flex-wrap: wrap; border-radius: 0; }
+  .replay-bar input[type=range] { flex: 1; width: auto; min-width: 0; }
+  .replay-caption { flex-basis: 100%; white-space: normal; max-height: 3.9em; overflow-y: auto; }
+}
+@media (max-width: 700px) {
+  .scorecard th:nth-child(n+5), .scorecard td:nth-child(n+5) { display: none; } /* latency, cost; draws, losses */
+  .territory-label { display: none; }
+  /* Resources and tech stay in the game summary and War Room; a phone shows the headline numbers */
+  .faction-stats .stat-group:nth-child(2), .faction-stats .stat-group:nth-child(3) .stat-row:not(.nuke-row) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #nuke-screen-flash, #nuke-warning-border { display: none; }
+  #globe-container { animation: none !important; }
+}

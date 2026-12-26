@@ -13,6 +13,7 @@
       A recorded game between three AI models, replayed turn by turn. Nothing here calls an AI.
       <a href="https://github.com/NoblerWorks-HQ/WarGames" target="_blank" rel="noopener">Run your own on GitHub</a>
       &middot; <a href="/">About War Games</a>
+      &middot; <a href="https://noblerworks.com/?utm_source=wargames&amp;utm_medium=referral&amp;utm_campaign=replay-banner">Built by Nobler Works</a>
     </div>
     <!-- Header -->
     <div id="header">
@@ -26,7 +27,7 @@
           <div class="stat-label">Status</div>
           <div class="stat-value" id="game-status" style="color: #888">WAITING</div>
         </div>
-        <div class="stat">
+        <div class="stat" id="elapsed-stat">
           <div class="stat-label">Elapsed</div>
           <div class="stat-value" id="elapsed">0:00</div>
         </div>
@@ -56,6 +57,12 @@
     <!-- Globe Map -->
     <div id="main">
       <div id="globe-container"></div>
+      <div id="map-legend" aria-label="Map legend">
+        <span><i class="lg-land"></i>Held land</span>
+        <span><i class="lg-dot"></i>Territory</span>
+        <span><i class="lg-units">3</i>Units there</span>
+        <span><i class="lg-fort"></i>Fortified</span>
+      </div>
 
       <!-- Bottom bar overlays the map -->
       <div id="bottom-bar">
