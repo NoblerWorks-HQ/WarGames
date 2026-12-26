@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { SCORING_RULE, scoreFaction } from './score.js'
 import type { GameState, Unit, Order, FactionOrders, TurnResult, GameEvent, ChatMessage, TurnFrame, SeatModel } from './types.js'
 import { getFactionOrders, getNarrative } from './ai.js'
 import { mulberry32, randomSeed } from './rng.js'
@@ -92,7 +93,7 @@ const FALLOUT_TURNS = 5
 const PROPOSAL_TTL = 2
 
 /** Event types every faction hears about, whoever caused them. */
-const PUBLIC_EVENTS = new Set<GameEvent['type']>(['combat', 'capture', 'nuke', 'betrayal', 'build_nuke', 'victory'])
+const PUBLIC_EVENTS = new Set<GameEvent['type']>(['combat', 'capture', 'nuke', 'betrayal', 'build_nuke', 'victory', 'elimination', 'economic_lead'])
 
 const UNIT_ABBR: Record<string, string> = { infantry: 'inf', armor: 'arm', artillery: 'art' }
 
@@ -465,9 +466,11 @@ export class GameEngine {
       inbox: (this.inbox[factionId] || []).slice(-10),
       otherFactions: Object.fromEntries(Object.entries(this.state.factions)
         .filter(([fid]) => fid !== factionId)
-        .map(([fid, f]) => [fid, { territoryCount: f.territoryCount, alliances: f.alliances, oathbreaker: f.oathbreaker || false }])),
+        .map(([fid, f]) => [fid, { territoryCount: f.territoryCount, alliances: f.alliances, oathbreaker: f.oathbreaker || false, ...(f.eliminated ? { eliminated: true } : {}), ...(f.economicTurns ? { turnsHoldingEconomicVictory: f.economicTurns } : {}) }])),
       yourLastReasoning: lastTurn?.orders[factionId]?.reasoning,
       yourNotes: this.notes[factionId],
+      yourScore: faction.score,
+      scoring: SCORING_RULE,
       victoryConditions: this.state.victoryConditions,
       recentEvents: this.turnHistory.slice(-3).flatMap(t => t.events
         .filter(e => e.faction === factionId || PUBLIC_EVENTS.has(e.type) || e.details?.to === factionId)
@@ -604,6 +607,7 @@ export class GameEngine {
 
     // Collect resources from owned territories, then pay food upkeep
     for (const [factionId, faction] of Object.entries(this.state.factions)) {
+      if (faction.eliminated) continue
       faction.resources.knowledge += 1
 
       // Territory resources
@@ -656,8 +660,8 @@ export class GameEngine {
     }
 
     // Get orders from each faction (parallel)
-    console.log(`[turn ${turn}] Requesting orders from ${Object.keys(this.state.factions).length} factions...`)
-    const orderPromises = Object.keys(this.state.factions).map(async (factionId) => {
+    console.log(`[turn ${turn}] Requesting orders from ${this.alive().length} factions...`)
+    const orderPromises = this.alive().map(async (factionId) => {
       const briefing = this.buildBriefing(factionId)
       console.log(`[turn ${turn}] Calling getFactionOrders for ${factionId}...`)
       const orders = await getFactionOrders(factionId, personas[factionId] + scenarioNote(this.scenario), briefing, u => {
@@ -684,7 +688,7 @@ export class GameEngine {
 
     // Resolve orders. The faction that resolves first rotates every turn so no
     // seat (and no provider) always gets the first move.
-    const seats = Object.keys(this.state.factions)
+    const seats = this.alive()
     const shift = (turn - 1) % seats.length
     for (const factionId of [...seats.slice(shift), ...seats.slice(0, shift)]) {
       for (const order of allOrders[factionId]?.orders || []) {
@@ -700,16 +704,17 @@ export class GameEngine {
         if (territory.owner === factionId) count++
       }
       faction.territoryCount = count
-      const r = faction.resources
-      const t = faction.tech
-      faction.score = (count * 3) + Math.floor(
-        (r.gold + r.food + r.iron + r.influence + r.knowledge + (r.uranium || 0)) / 5
-      ) + ((t.military + t.economic + t.intelligence + (t.nuclear || 0)) * 2)
+      if (!faction.eliminated && count === 0 && faction.units.length === 0) this.eliminate(factionId, events)
+      faction.score = scoreFaction(faction, count)
     }
+    this.updateEconomicLead(events)
 
     // Check victory
     const victor = this.checkVictory()
-    if (victor) {
+    if (this.alive().length === 0) {
+      this.state.game.status = 'finished'
+      this.declareDraw(events, seats, 'mutual destruction')
+    } else if (victor) {
       this.state.game.status = 'finished'
       if (victor.tied.length > 1) {
         this.declareDraw(events, victor.tied, `${victor.type} victory`)
@@ -720,8 +725,8 @@ export class GameEngine {
       }
     } else if (turn >= this.state.game.maxTurns) {
       this.state.game.status = 'finished'
-      const top = Math.max(...Object.values(this.state.factions).map(f => f.score))
-      const leaders = Object.keys(this.state.factions).filter(id => this.state.factions[id].score === top)
+      const top = Math.max(...this.alive().map(id => this.state.factions[id].score))
+      const leaders = this.alive().filter(id => this.state.factions[id].score === top)
       if (leaders.length > 1) {
         this.declareDraw(events, leaders, `score (${top})`)
       } else {
@@ -773,8 +778,8 @@ export class GameEngine {
     }
     const factions: TurnFrame['factions'] = {}
     for (const [id, f] of Object.entries(this.state.factions)) {
-      const { units, score, territoryCount, resources, tech, nukes, alliances, oathbreaker } = f
-      factions[id] = structuredClone({ units, score, territoryCount, resources, tech, nukes, alliances, oathbreaker })
+      const { units, score, territoryCount, resources, tech, nukes, alliances, oathbreaker, eliminated, economicTurns } = f
+      factions[id] = structuredClone({ units, score, territoryCount, resources, tech, nukes, alliances, oathbreaker, eliminated, economicTurns })
     }
     return { territories, factions }
   }
@@ -787,6 +792,7 @@ export class GameEngine {
       lines.push('Public statements: ' + this.turnMessages.map(m => `${this.state.factions[m.from].name} said "${m.text}"`).join(' | '))
     }
     lines.push('Standings: ' + Object.values(this.state.factions).map(f => {
+      if (f.eliminated) return `${f.name} - eliminated on turn ${f.eliminated}`
       const allies = f.alliances.map(a => this.state.factions[a].name).join(' and ')
       return `${f.name} - ${f.territoryCount} territories, ${f.resources.gold} gold, ${f.nukes || 0} warheads` + (allies ? `, allied with ${allies}` : '')
     }).join('; '))
@@ -964,6 +970,7 @@ export class GameEngine {
         if (!order.to || !order.offer) return { type: 'invalid', faction: factionId, description: `${fName}: invalid trade` }
         const target = this.state.factions[order.to]
         if (!target) return { type: 'invalid', faction: factionId, description: `${fName}: unknown trade target` }
+        if (target.eliminated) return { type: 'invalid', faction: factionId, description: `${fName}: ${target.name} has been eliminated` }
 
         if (order.to === factionId) return { type: 'invalid', faction: factionId, description: `${fName}: can't trade with yourself` }
         const fRes = faction.resources as Record<string, number>
@@ -986,6 +993,7 @@ export class GameEngine {
         if (!order.to || !order.proposal) return { type: 'invalid', faction: factionId, description: `${fName}: invalid diplomacy` }
         const target = this.state.factions[order.to]
         if (!target || order.to === factionId) return { type: 'invalid', faction: factionId, description: `${fName}: unknown faction ${order.to}` }
+        if (target.eliminated) return { type: 'invalid', faction: factionId, description: `${fName}: ${target.name} has been eliminated` }
         if (order.proposal === 'alliance') {
           if (faction.alliances.includes(order.to)) return { type: 'invalid', faction: factionId, description: `${fName}: already allied with ${target.name}` }
           // Oathbreakers cannot form alliances
@@ -1145,7 +1153,7 @@ export class GameEngine {
         // "to" a faction id sends privately; otherwise every other faction receives it
         const text = String(msg).slice(0, 280)
         const direct = order.to && order.to !== factionId && this.state.factions[order.to] ? order.to : null
-        const recipients = direct ? [direct] : Object.keys(this.state.factions).filter(f => f !== factionId)
+        const recipients = direct ? [direct] : this.alive().filter(f => f !== factionId)
         for (const r of recipients) this.notify(r, factionId, 'message', text)
         if (!direct) this.turnMessages.push({ from: factionId, text })
         this.addChat('diplomacy', factionId, fName, direct ? `(to ${this.state.factions[direct].name}) ${text}` : text)
@@ -1313,6 +1321,40 @@ export class GameEngine {
     this.addChat('command', 'gm', 'The Arbiter', `DRAW: ${names} tie on ${on}.`)
   }
 
+  /** Factions still in the game, in seat order. */
+  private alive(): string[] {
+    return Object.keys(this.state.factions).filter(id => !this.state.factions[id].eliminated)
+  }
+
+  /** Knock a faction out for good: its alliances and open proposals end with it. */
+  private eliminate(factionId: string, events: GameEvent[]) {
+    const faction = this.state.factions[factionId]
+    faction.eliminated = this.state.game.turn
+    faction.alliances = []
+    for (const [id, f] of Object.entries(this.state.factions)) {
+      f.alliances = f.alliances.filter(a => a !== factionId)
+      this.allianceSince.delete(this.pairKey(factionId, id))
+      this.pendingAlliances.delete(`${factionId}->${id}`)
+      this.pendingAlliances.delete(`${id}->${factionId}`)
+    }
+    events.push({ type: 'elimination', faction: factionId, description: `${faction.name} has been ELIMINATED: no territory, no army` })
+    this.addChat('command', 'gm', 'The Arbiter', `ELIMINATED: ${faction.name} has lost its last territory and its last unit.`)
+  }
+
+  /** Count turns in a row each faction has met the economic condition, and warn everyone while it can still be stopped. */
+  private updateEconomicLead(events: GameEvent[]) {
+    const { goldRequired, coastTerritoriesRequired, turnsRequired = 1 } = this.state.victoryConditions.economic
+    for (const [id, f] of Object.entries(this.state.factions)) {
+      const coast = Object.values(this.state.map.territories).filter(t => t.owner === id && t.terrain === 'coast').length
+      const met = !f.eliminated && f.resources.gold >= goldRequired && coast >= coastTerritoriesRequired
+      f.economicTurns = met ? (f.economicTurns ?? 0) + 1 : 0
+      const left = turnsRequired - f.economicTurns
+      if (met && left > 0) {
+        events.push({ type: 'economic_lead', faction: id, description: `${f.name} controls the world economy and wins in ${left} turn${left > 1 ? 's' : ''} unless it loses coast or gold` })
+      }
+    }
+  }
+
   /** The best-scoring faction that met a victory condition, plus everyone tied with it on score. */
   private checkVictory(): { faction: string; type: string; tied: string[] } | null {
     const vc = this.state.victoryConditions
@@ -1324,12 +1366,14 @@ export class GameEngine {
         winners.push({ faction: factionId, type: 'domination' })
         continue
       }
-      // Economic
-      let coastCount = 0
-      for (const territory of Object.values(this.state.map.territories)) {
-        if (territory.owner === factionId && territory.terrain === 'coast') coastCount++
+      if (faction.eliminated) continue
+      // Last one standing
+      if (this.alive().length === 1) {
+        winners.push({ faction: factionId, type: 'conquest' })
+        continue
       }
-      if (faction.resources.gold >= vc.economic.goldRequired && coastCount >= vc.economic.coastTerritoriesRequired) {
+      // Economic: the condition has held for turnsRequired turns in a row
+      if ((faction.economicTurns ?? 0) >= (vc.economic.turnsRequired ?? 1)) {
         winners.push({ faction: factionId, type: 'economic' })
         continue
       }

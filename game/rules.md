@@ -179,12 +179,19 @@ movement, and research costs in resources other than knowledge and uranium.
 Checked at the end of every turn. If more than one faction qualifies at once, the higher score wins. An exact score tie is a **draw** (no victor), so faction order never decides a game.
 
 1. **Domination**: hold 16+ territories.
-2. **Economic**: hold 100+ gold and 8+ coast territories.
+2. **Economic**: hold 200+ gold and 8+ coast territories at the end of 3 turns in a row. Everyone is warned while the count runs, and losing the gold or a coast resets it.
 3. **Diplomatic**: be allied with both other factions, with each alliance held for 10+ turns.
+4. **Conquest**: be the last faction standing.
 
 If nobody has won by turn 20, the highest score wins (an exact tie is a draw):
 
-`score = territories × 3 + floor(all six resources / 5) + (sum of all four tech levels) × 2`
+`score = territories × 10 + (sum of all four tech levels) × 2 + min(20, floor(all six resources / 20))`
+
+A stockpile is never worth more than two territories. The formula is in `server/score.ts` and is part of every faction's briefing.
+
+### Elimination
+
+A faction with **no territory and no units** at the end of a turn is out for good. It scores 0, collects nothing, gets no more turns (or AI calls), and its alliances end. A faction with a single unit left can still fight its way back. If the last factions fall on the same turn, the game is a draw.
 
 ## Order format
 

@@ -32,6 +32,10 @@ export interface Faction {
   pacts: string[]
   territoryCount: number
   score: number
+  /** The turn this faction was knocked out (no territory, no units). It takes no further part. */
+  eliminated?: number
+  /** Turns in a row it has met the economic victory condition. */
+  economicTurns?: number
 }
 
 export interface ContinentBonus {
@@ -65,7 +69,7 @@ export interface GameState {
   factions: Record<string, Faction>
   victoryConditions: {
     domination: { territoriesRequired: number }
-    economic: { goldRequired: number; coastTerritoriesRequired: number }
+    economic: { goldRequired: number; coastTerritoriesRequired: number; /** Turns in a row it must hold; 1 in saves from before this existed. */ turnsRequired?: number }
     diplomatic: { alliancesRequired: number; turnsRequired: number }
   }
 }
@@ -104,7 +108,7 @@ export interface TurnResult {
 }
 
 export interface GameEvent {
-  type: 'move' | 'attack' | 'fortify' | 'recruit' | 'trade' | 'spy' | 'research' | 'diplomacy' | 'combat' | 'capture' | 'victory' | 'forfeit' | 'invalid' | 'nuke' | 'build_nuke' | 'betrayal' | 'message' | 'hire_mercenary' | 'attrition'
+  type: 'move' | 'attack' | 'fortify' | 'recruit' | 'trade' | 'spy' | 'research' | 'diplomacy' | 'combat' | 'capture' | 'victory' | 'forfeit' | 'invalid' | 'nuke' | 'build_nuke' | 'betrayal' | 'message' | 'hire_mercenary' | 'attrition' | 'elimination' | 'economic_lead'
   faction: string
   description: string
   from?: string
@@ -124,7 +128,7 @@ export interface ChatMessage {
 /** The board after a turn: just what changes, laid over the game's map to replay it. */
 export interface TurnFrame {
   territories: Record<string, { owner: string | null; fortified: boolean; mercenaries: number; fallout?: boolean }>
-  factions: Record<string, Pick<Faction, 'units' | 'score' | 'territoryCount' | 'resources' | 'tech' | 'nukes' | 'alliances' | 'oathbreaker'>>
+  factions: Record<string, Pick<Faction, 'units' | 'score' | 'territoryCount' | 'resources' | 'tech' | 'nukes' | 'alliances' | 'oathbreaker' | 'eliminated' | 'economicTurns'>>
 }
 
 /** Which provider and model played a seat. */

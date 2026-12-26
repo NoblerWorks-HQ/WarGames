@@ -24,6 +24,7 @@ vi.mock('./ai.js', () => ({
   }),
 }))
 
+const { scoreFaction } = await import('./score.js')
 const { GameEngine, StaleTurnError } = await import('./engine.js')
 const ai = await import('./ai.js')
 const defaultOrdersMock = vi.mocked(ai.getFactionOrders).getMockImplementation()!
@@ -486,7 +487,109 @@ describe('game end', () => {
     const nato = engine.state.factions.nato
     const owned = Object.values(engine.state.map.territories).filter(t => t.owner === 'nato').length
     expect(nato.territoryCount).toBe(owned)
-    expect(nato.score).toBeGreaterThan(owned * 3)
+    expect(nato.score).toBeGreaterThan(owned * 10)
+  })
+})
+
+describe('scoring', () => {
+  const stock = (n: number) => ({ gold: n, food: 0, iron: 0, influence: 0, knowledge: 0, uranium: 0 })
+  const tech = { military: 1, economic: 1, intelligence: 0, nuclear: 0 }
+
+  it('caps a stockpile at two territories, however large', () => {
+    expect(scoreFaction({ resources: stock(100), tech }, 3)).toBe(30 + 4 + 5)
+    expect(scoreFaction({ resources: stock(100_000), tech }, 3)).toBe(30 + 4 + 20)
+    // three more territories always beat any hoard
+    expect(scoreFaction({ resources: stock(0), tech }, 6)).toBeGreaterThan(scoreFaction({ resources: stock(100_000), tech }, 3))
+  })
+
+  it('tells every faction how the game is decided', async () => {
+    await engine.executeTurn()
+    const briefing = JSON.parse(vi.mocked(ai.getFactionOrders).mock.calls.at(-1)![2])
+    expect(briefing.scoring).toContain('10 per territory')
+  })
+})
+
+describe('economic victory', () => {
+  const setUp = () => {
+    const coast = Object.values(engine.state.map.territories).filter(t => t.terrain === 'coast')
+    // Exactly eight, so losing any one breaks the condition
+    coast.forEach((t, i) => Object.assign(t, { owner: i < 8 ? 'nato' : null, mercenaries: 0 }))
+    engine.state.factions.nato.resources.gold = 500
+    return coast
+  }
+
+  it('must be held three turns running, with a public warning first', async () => {
+    setUp()
+    const first = await engine.executeTurn()
+    expect(first.events.find(e => e.type === 'economic_lead')?.description).toMatch(/wins in 2 turns/)
+    await engine.executeTurn()
+    expect(engine.state.game.status).toBe('active')
+    await engine.executeTurn()
+    expect(engine.state.game.victor).toBe('nato')
+  })
+
+  it('starts again when a coast is lost', async () => {
+    const coast = setUp()
+    await engine.executeTurn()
+    await engine.executeTurn()
+    coast[0].owner = null
+    await engine.executeTurn()
+    expect(engine.state.factions.nato.economicTurns).toBe(0)
+    coast[0].owner = 'nato'
+    await engine.executeTurn()
+    expect(engine.state.game.status).toBe('active')
+  })
+})
+
+describe('elimination', () => {
+  const wipe = (fid: string) => {
+    engine.state.factions[fid].units = []
+    for (const t of Object.values(engine.state.map.territories)) if (t.owner === fid) t.owner = null
+  }
+
+  it('knocks out a faction with no land and no units: score 0, no more turns, alliances ended', async () => {
+    engine.state.factions.nato.alliances = ['china']
+    engine.state.factions.china.alliances = ['nato']
+    wipe('china')
+    const result = await engine.executeTurn()
+    const china = engine.state.factions.china
+    expect(china).toMatchObject({ eliminated: 1, score: 0, alliances: [] })
+    expect(engine.state.factions.nato.alliances).toEqual([])
+    expect(result.events.some(e => e.type === 'elimination' && e.faction === 'china')).toBe(true)
+    expect(result.frame!.factions.china.eliminated).toBe(1)
+
+    const before = { ...china.resources }
+    vi.mocked(ai.getFactionOrders).mockClear()
+    orders.nato = [{ action: 'trade', to: 'china', offer: { gold: 1 } }]
+    const next = await engine.executeTurn()
+    expect(vi.mocked(ai.getFactionOrders).mock.calls.map(c => c[0]).sort()).toEqual(['nato', 'russia'])
+    expect(china.resources).toEqual(before)
+    expect(next.events.filter(e => e.type === 'elimination')).toEqual([])
+    expect(next.events.find(e => e.faction === 'nato')?.type).toBe('invalid')
+  })
+
+  it('spares a faction that still has either land or a unit', async () => {
+    const { units } = engine.state.factions.china
+    wipe('china')
+    engine.state.factions.china.units = units.slice(0, 1)
+    engine.state.factions.russia.units = []
+    await engine.executeTurn()
+    expect(engine.state.factions.china.eliminated).toBeUndefined()
+    expect(engine.state.factions.russia.eliminated).toBeUndefined()
+  })
+
+  it('the last faction standing wins by conquest', async () => {
+    wipe('china')
+    wipe('russia')
+    await engine.executeTurn()
+    expect(engine.state.game).toMatchObject({ status: 'finished', victor: 'nato' })
+  })
+
+  it('nobody left is a draw', async () => {
+    for (const f of ['nato', 'russia', 'china']) wipe(f)
+    const result = await engine.executeTurn()
+    expect(engine.state.game).toMatchObject({ status: 'finished', victor: null })
+    expect(result.events.at(-1)!.description).toMatch(/mutual destruction/)
   })
 })
 

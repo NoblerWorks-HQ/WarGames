@@ -17,6 +17,7 @@ server/
   engine.ts         - Game engine, turn resolution, combat, diplomacy
   types.ts          - TypeScript interfaces for game state, orders, events
   saves.ts          - Saved games (games/<id>.json), written after every turn
+  score.ts          - The end-of-game score formula
   scorecard.ts      - Per-seat results of one game
   tournament.ts     - Tournament schedule, runner and results (CLI: tournament-cli.ts)
   leaderboard.ts    - Elo across saved games (CLI: leaderboard-cli.ts)

@@ -12,7 +12,7 @@ Status: open-source research demo that runs locally. There is no hosted game ser
 - **Research** ([game/tech-tree.json](../game/tech-tree.json)) - military, economic, intelligence and nuclear tracks. Some designed effects are not implemented yet; [game/rules.md](../game/rules.md) lists which.
 - **Nuclear exchange** - research, build and launch warheads; a strike destroys every unit in the target, leaves it unowned and wipes its yield for 5 turns of fallout; nuclear 3 adds deterrence and an automatic second strike. Full rules in the README's "Nuclear exchange" section.
 - **Narrator** ([server/ai.ts](../server/ai.ts)) - a separate AI writes a news-style bulletin each turn from public events only, never private reasoning or notes.
-- **Victory** ([game/rules.md](../game/rules.md)) - domination, economic or diplomatic win checked every turn; otherwise highest score at turn 20; an exact tie is a draw.
+- **Victory** ([game/rules.md](../game/rules.md)) - domination, economic (held 3 turns, with a public warning), diplomatic or last-one-standing win checked every turn; otherwise highest score at turn 20, where land counts most and stockpile points are capped; an exact tie is a draw. A faction with no land and no units is eliminated.
 - **Scenarios** (`SCENARIO`, [game/scenarios/](../game/scenarios/), [game/initial-world.json](../game/initial-world.json)) - `default` (real-world map) or `mirror` (identical land, forces and stock for all three, no continent bonuses), pickable in the UI between games.
 - **Seeded dice** (`SEED`, [server/rng.ts](../server/rng.ts)) - the same seed and orders give the same battles; the seed is shown at game start and in the summary.
 

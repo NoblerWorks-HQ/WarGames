@@ -797,8 +797,9 @@
       "territoriesRequired": 16
     },
     "economic": {
-      "goldRequired": 100,
-      "coastTerritoriesRequired": 8
+      "goldRequired": 200,
+      "coastTerritoriesRequired": 8,
+      "turnsRequired": 3
     },
     "diplomatic": {
       "alliancesRequired": 2,

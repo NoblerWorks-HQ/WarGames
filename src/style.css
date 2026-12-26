@@ -1261,3 +1261,9 @@ body.static-demo #elapsed-stat, body.static-demo #cost-stat { display: none; }
   #nuke-screen-flash, #nuke-warning-border { display: none; }
   #globe-container { animation: none !important; }
 }
+
+/* A faction knocked out of the game */
+.faction-panel.eliminated > * { opacity: 0.4; }
+.faction-panel.eliminated .faction-name::after { content: ' - ELIMINATED'; }
+.capture-toast.elimination { background: rgba(80, 0, 0, 0.95); }
+.capture-toast.economic_lead { background: rgba(60, 45, 0, 0.95); }

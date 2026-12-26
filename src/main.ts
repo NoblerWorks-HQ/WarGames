@@ -31,7 +31,9 @@ const EVENT_ICONS: Record<string, string> = {
   invalid: '\u26A0',
   message: '\uD83D\uDCE8',
   hire_mercenary: '\uD83D\uDCB5',
-  attrition: '\uD83C\uDF5E'
+  attrition: '\uD83C\uDF5E',
+  elimination: '\uD83D\uDC80',
+  economic_lead: '\uD83D\uDCC8'
 }
 
 /** More than this at once hides the map. */
@@ -538,6 +540,7 @@ class WarGamesApp {
       const panel = document.getElementById(`faction-${factionId}`)
       if (!panel) continue
 
+      panel.classList.toggle('eliminated', !!faction.eliminated)
       const res = faction.resources
       const tech = faction.tech
 
