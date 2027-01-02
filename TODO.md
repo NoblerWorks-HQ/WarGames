@@ -35,7 +35,7 @@ project, the game is the harness for it. Last pass 2026-12-26.
 ## Static replay (2026-12-04)
 
 - [x] 2026-12-04 `claude-code` provider (`claude -p`, no tools/MCP/settings, API key stripped) and `npm run build:demo`: the UI as static files at wargames.noblerworks.com/play/, built by the Pages workflow from `demo-games/` (3 games, Opus vs Sonnet vs Haiku, recorded with the provider). Linked from every site page, the README and llms.txt.
-- [ ] 2027-01-15: in Search Console, check `/play/` is indexed and getting impressions for "ai war game"-type queries.
+- [ ] 2027-01-25: in Search Console, check `/play/` is indexed and getting impressions for "ai war game"-type queries.
 - [x] 2026-12-05 Featured replay is now a full 20-turn mirror game (3 mirror games added, recorded with the `claude-code` provider and narrator). README leads with the replay, adds a Built by Nobler Works section and Forbidden Knowledge in the footer; GitHub description and topics updated.
 - [x] 2026-12-06 Footer drift fixed: one source in engineering-standards `scripts/readme-footer/`, synced by `scripts/sync-readme-footer.mjs`.
 
